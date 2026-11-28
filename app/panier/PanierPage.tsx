@@ -5,6 +5,7 @@ import Link from "next/link";
 import { bestPromotion, type SitePromotion } from "@/lib/promotions";
 
 type CartItem = { code_barre: string; nom: string; prix_location: number; prix_caution: number; categories?: string };
+type CatalogueGame = { code_barre: string; nom: string; prix_location: number | null; prix_caution: number | null; categories: string; disponibilite: string; image_url?: string };
 const CART_KEY = "chatperlipopette-panier-v1";
 const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwHFVFRttFhytx7CQ7Ho8Pi7topvrJAYerngds6liFmrA-5N5icXd5Euiu_mcVXAJXp/exec";
 
@@ -12,7 +13,7 @@ function euro(value: number) {
   return new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(value);
 }
 
-export default function PanierPage() {
+export default function PanierPage({ catalogueGames = [] }: { catalogueGames?: CatalogueGame[] }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [promotions, setPromotions] = useState<SitePromotion[]>([]);
   const [start, setStart] = useState("");
@@ -76,6 +77,17 @@ export default function PanierPage() {
   const estimatedTotal = afterPartner;
   const deposit = Math.round(estimatedTotal * 0.3 * 100) / 100;
   const caution = items.reduce((sum, item) => sum + Math.max(0, Number(item.prix_caution) || 0), 0);
+  const totalSavings = Math.max(0, Math.round((originalSubtotal - estimatedTotal) * 100) / 100);
+  const recommendedGames = useMemo(() => {
+    const inCart = new Set(items.map(item => item.code_barre));
+    const cartCategories = new Set(items.flatMap(item => (item.categories || "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean)));
+    const availableGames = catalogueGames.filter(game => ["dispo", "disponible", "oui"].includes((game.disponibilite || "").toLowerCase()) && !inCart.has(game.code_barre || game.nom) && Number(game.prix_location) >= 0);
+    return [...availableGames].sort((a, b) => {
+      const aMatch = (a.categories || "").split(",").some(value => cartCategories.has(value.trim().toLowerCase())) ? 1 : 0;
+      const bMatch = (b.categories || "").split(",").some(value => cartCategories.has(value.trim().toLowerCase())) ? 1 : 0;
+      return bMatch - aMatch || a.nom.localeCompare(b.nom, "fr");
+    }).slice(0, 4);
+  }, [catalogueGames, items]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -186,7 +198,7 @@ export default function PanierPage() {
               <Link href="/catalogue" className="mt-3 inline-block font-bold text-[#806000] hover:underline">+ Ajouter d'autres jeux</Link>
             </section>
 
-            <section className="rounded-2xl border border-[#EADCB9] bg-white p-5 shadow-sm">
+            {recommendedGames.length > 0 && (\n              <section className="rounded-2xl border border-[#EADCB9] bg-white p-5 shadow-sm">\n                <h2 className="text-xl font-black">🎲 Ces jeux pourraient aussi te plaire</h2>\n                <p className="mt-1 text-sm text-gray-600">Des jeux disponibles dans les mêmes catégories que ta sélection.</p>\n                <div className="mt-4 grid gap-3 sm:grid-cols-2">\n                  {recommendedGames.map(game => (\n                    <article key={game.code_barre || game.nom} className="flex items-center gap-3 rounded-xl border border-[#F0E5CC] p-3">\n                      {game.image_url?.startsWith("https://") ? <img src={game.image_url} alt="" className="h-16 w-16 rounded-lg bg-[#F8F3E7] object-contain" loading="lazy"/> : <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-[#F8F3E7] text-3xl">🎲</div>}\n                      <div className="min-w-0 flex-1">\n                        <p className="font-bold">{game.nom}</p>\n                        <p className="text-sm text-gray-600">{euro(Number(game.prix_location) || 0)} / jour</p>\n                        <button type="button" onClick={() => update([...items, { code_barre: game.code_barre || game.nom, nom: game.nom, prix_location: Number(game.prix_location) || 0, prix_caution: Number(game.prix_caution) || 0, categories: game.categories || "" }])} className="mt-1 text-sm font-bold text-[#806000] underline">Ajouter au panier</button>\n                      </div>\n                    </article>\n                  ))}\n                </div>\n              </section>\n            )}\n\n            <section className="rounded-2xl border border-[#EADCB9] bg-white p-5 shadow-sm">
               <h2 className="text-xl font-black">🤝 Avantage partenaire</h2>
               <Link href="/partenaire/connexion" className="mt-2 inline-block text-sm font-bold text-[#806000] underline">Accéder à mon espace partenaire sans passer par l’administration</Link>
               {partner.active ? (
@@ -229,7 +241,7 @@ export default function PanierPage() {
                 {discountRate > 0 && <p className="flex justify-between text-green-700"><span>Réduction fidélité panier ({discountRate * 100} %)</span><strong>− {euro(discount)}</strong></p>}
                 {partner.active && <p className="flex justify-between text-green-700"><span>Avantage partenaire</span><strong>− {euro(estimatedPartnerDiscount)}</strong></p>}
                 {huntCode.trim() && <p className="text-sm text-green-700">Réduction du code chasse : calculée après vérification avant paiement.</p>}
-                <p className="flex justify-between border-t pt-2 text-lg"><span>Total estimatif location</span><strong>{euro(estimatedTotal)}</strong></p>
+                {totalSavings > 0 && <p className="flex justify-between rounded-lg bg-green-50 px-3 py-2 font-bold text-green-800"><span>🎉 Économie totale estimée</span><strong>{euro(totalSavings)}</strong></p>}\n                <p className="flex justify-between border-t pt-2 text-lg"><span>Total estimatif location</span><strong>{euro(estimatedTotal)}</strong></p>
                 <p className="flex justify-between"><span>Caution (à part)</span><strong>{euro(caution)}</strong></p>
                 <p className="flex justify-between text-lg text-[#806000]"><span>Acompte estimé (30 %)</span><strong>{euro(deposit)}</strong></p>
                 <p className="text-xs text-gray-500">Réduction de 2 % pour 2 jeux, de 5 % à partir de 3 jeux. La caution n'est pas incluse dans le paiement de l'acompte.</p>
