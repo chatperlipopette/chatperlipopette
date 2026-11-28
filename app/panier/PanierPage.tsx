@@ -198,7 +198,26 @@ export default function PanierPage({ catalogueGames = [] }: { catalogueGames?: C
               <Link href="/catalogue" className="mt-3 inline-block font-bold text-[#806000] hover:underline">+ Ajouter d'autres jeux</Link>
             </section>
 
-            {recommendedGames.length > 0 && (\n              <section className="rounded-2xl border border-[#EADCB9] bg-white p-5 shadow-sm">\n                <h2 className="text-xl font-black">🎲 Ces jeux pourraient aussi te plaire</h2>\n                <p className="mt-1 text-sm text-gray-600">Des jeux disponibles dans les mêmes catégories que ta sélection.</p>\n                <div className="mt-4 grid gap-3 sm:grid-cols-2">\n                  {recommendedGames.map(game => (\n                    <article key={game.code_barre || game.nom} className="flex items-center gap-3 rounded-xl border border-[#F0E5CC] p-3">\n                      {game.image_url?.startsWith("https://") ? <img src={game.image_url} alt="" className="h-16 w-16 rounded-lg bg-[#F8F3E7] object-contain" loading="lazy"/> : <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-[#F8F3E7] text-3xl">🎲</div>}\n                      <div className="min-w-0 flex-1">\n                        <p className="font-bold">{game.nom}</p>\n                        <p className="text-sm text-gray-600">{euro(Number(game.prix_location) || 0)} / jour</p>\n                        <button type="button" onClick={() => update([...items, { code_barre: game.code_barre || game.nom, nom: game.nom, prix_location: Number(game.prix_location) || 0, prix_caution: Number(game.prix_caution) || 0, categories: game.categories || "" }])} className="mt-1 text-sm font-bold text-[#806000] underline">Ajouter au panier</button>\n                      </div>\n                    </article>\n                  ))}\n                </div>\n              </section>\n            )}\n\n            <section className="rounded-2xl border border-[#EADCB9] bg-white p-5 shadow-sm">
+            {recommendedGames.length > 0 && (
+              <section className="rounded-2xl border border-[#EADCB9] bg-white p-5 shadow-sm">
+                <h2 className="text-xl font-black">🎲 Ces jeux pourraient aussi te plaire</h2>
+                <p className="mt-1 text-sm text-gray-600">Des jeux disponibles dans les mêmes catégories que ta sélection.</p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {recommendedGames.map(game => (
+                    <article key={game.code_barre || game.nom} className="flex items-center gap-3 rounded-xl border border-[#F0E5CC] p-3">
+                      {game.image_url?.startsWith("https://") ? <img src={game.image_url} alt="" className="h-16 w-16 rounded-lg bg-[#F8F3E7] object-contain" loading="lazy"/> : <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-[#F8F3E7] text-3xl">🎲</div>}
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold">{game.nom}</p>
+                        <p className="text-sm text-gray-600">{euro(Number(game.prix_location) || 0)} / jour</p>
+                        <button type="button" onClick={() => update([...items, { code_barre: game.code_barre || game.nom, nom: game.nom, prix_location: Number(game.prix_location) || 0, prix_caution: Number(game.prix_caution) || 0, categories: game.categories || "" }])} className="mt-1 text-sm font-bold text-[#806000] underline">Ajouter au panier</button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section className="rounded-2xl border border-[#EADCB9] bg-white p-5 shadow-sm">
               <h2 className="text-xl font-black">🤝 Avantage partenaire</h2>
               <Link href="/partenaire/connexion" className="mt-2 inline-block text-sm font-bold text-[#806000] underline">Accéder à mon espace partenaire sans passer par l’administration</Link>
               {partner.active ? (
@@ -241,7 +260,8 @@ export default function PanierPage({ catalogueGames = [] }: { catalogueGames?: C
                 {discountRate > 0 && <p className="flex justify-between text-green-700"><span>Réduction fidélité panier ({discountRate * 100} %)</span><strong>− {euro(discount)}</strong></p>}
                 {partner.active && <p className="flex justify-between text-green-700"><span>Avantage partenaire</span><strong>− {euro(estimatedPartnerDiscount)}</strong></p>}
                 {huntCode.trim() && <p className="text-sm text-green-700">Réduction du code chasse : calculée après vérification avant paiement.</p>}
-                {totalSavings > 0 && <p className="flex justify-between rounded-lg bg-green-50 px-3 py-2 font-bold text-green-800"><span>🎉 Économie totale estimée</span><strong>{euro(totalSavings)}</strong></p>}\n                <p className="flex justify-between border-t pt-2 text-lg"><span>Total estimatif location</span><strong>{euro(estimatedTotal)}</strong></p>
+                {totalSavings > 0 && <p className="flex justify-between rounded-lg bg-green-50 px-3 py-2 font-bold text-green-800"><span>🎉 Économie totale estimée</span><strong>{euro(totalSavings)}</strong></p>}
+                <p className="flex justify-between border-t pt-2 text-lg"><span>Total estimatif location</span><strong>{euro(estimatedTotal)}</strong></p>
                 <p className="flex justify-between"><span>Caution (à part)</span><strong>{euro(caution)}</strong></p>
                 <p className="flex justify-between text-lg text-[#806000]"><span>Acompte estimé (30 %)</span><strong>{euro(deposit)}</strong></p>
                 <p className="text-xs text-gray-500">Réduction de 2 % pour 2 jeux, de 5 % à partir de 3 jeux. La caution n'est pas incluse dans le paiement de l'acompte.</p>
