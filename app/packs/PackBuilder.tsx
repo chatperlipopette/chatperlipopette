@@ -2,20 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-
-type Game = {
-  code_barre: string;
-  nom: string;
-  nombre_min: number | null;
-  nombre_max: number | null;
-  duree: string;
-  age: number | null;
-  disponibilite: string;
-  prix_location: number | null;
-  prix_caution: number | null;
-  categories: string;
-  image_url?: string;
-};
+import type { Game } from "../../lib/games";
 type CartItem = { code_barre: string; nom: string; prix_location: number; prix_caution: number; categories?: string };
 const CART_KEY = "chatperlipopette-panier-v1";
 const MIN_GAMES = 3;
@@ -47,7 +34,7 @@ export default function PackBuilder({ games }: { games: Game[] }) {
     const matchesSearch = normalize(game.nom).includes(normalize(search));
     const gameCategories = (game.categories || "").split(",").map(x => normalize(x.trim()));
     const matchesCategory = category === "toutes" || gameCategories.includes(normalize(category));
-    return available(game) && matchesSearch && matchesCategory && Number(game.prix_location) >= 0;
+    return available(game) && game.prix_location !== null && matchesSearch && matchesCategory;
   }), [games, search, category]);
 
   const selectedGames = games.filter(game => selected.includes(game.code_barre || game.nom));
