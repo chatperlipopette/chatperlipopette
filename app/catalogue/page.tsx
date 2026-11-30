@@ -26,6 +26,14 @@ export default async function Catalogue() {
           <h1 className="mb-8 text-4xl font-black text-gray-900">
             🎲 Catalogue ({games.length} jeux)
           </h1>
+          <div className="mb-6 rounded-2xl border-2 border-[#E8B223] bg-white p-5 shadow-sm sm:flex sm:items-center sm:justify-between sm:gap-5">
+            <div>
+              <p className="text-xs font-black uppercase tracking-widest text-[#9A6B00]">Une sélection qui vous ressemble</p>
+              <h2 className="mt-1 text-xl font-black">Composez votre propre pack de jeux</h2>
+              <p className="mt-1 text-sm text-gray-600">Choisissez au moins 3 jeux disponibles et profitez de la réduction panier dès 3 jeux.</p>
+            </div>
+            <a href="/packs" className="mt-4 inline-flex shrink-0 rounded-xl bg-[#24211B] px-5 py-3 text-sm font-bold text-white hover:bg-black sm:mt-0">Composer mon pack →</a>
+          </div>
           <CatalogueClient games={games} />
         </div>
       </main>
