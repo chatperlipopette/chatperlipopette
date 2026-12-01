@@ -45,8 +45,19 @@ export async function POST(request: NextRequest) {
     const data = await authResponse.json().catch(() => ({}));
 
     if (!authResponse.ok) {
-      const message = typeof data?.msg === "string" ? data.msg : typeof data?.message === "string" ? data.message : "Impossible de traiter la demande.";
-      return NextResponse.json({ error: message }, { status: authResponse.status === 400 ? 400 : 401 });
+      const message =
+        typeof data?.msg === "string" ? data.msg :
+        typeof data?.message === "string" ? data.message :
+        typeof data?.error_description === "string" ? data.error_description :
+        typeof data?.error === "string" ? data.error :
+        "Supabase a refusé la demande sans fournir de détail.";
+      console.error("Supabase Auth a refusé la demande:", {
+        status: authResponse.status,
+        code: data?.code ?? data?.error_code ?? null,
+        message,
+      });
+      const status = authResponse.status >= 400 && authResponse.status <= 599 ? authResponse.status : 502;
+      return NextResponse.json({ error: message, code: data?.code ?? data?.error_code ?? null }, { status });
     }
 
     if (data?.access_token && data?.refresh_token) {
@@ -61,7 +72,20 @@ export async function POST(request: NextRequest) {
       message: "Compte créé. Consultez votre boîte e-mail pour confirmer votre adresse avant de vous connecter.",
     });
   } catch (error) {
-    console.error("Authentification client:", error);
-    return NextResponse.json({ error: "Service momentanément indisponible. Réessayez plus tard." }, { status: 500 });
+    const detail = error instanceof Error ? error.message : String(error);
+    const cause = error instanceof Error && error.cause instanceof Error ? error.cause.message : null;
+    console.error("Authentification client — erreur technique:", { message: detail, cause });
+
+    // Ces messages ne contiennent pas de clé API ni de jeton : ils permettent
+    // d'identifier une variable absente, une URL invalide ou un échec réseau.
+    let message = "Erreur technique pendant la communication avec le service d'authentification.";
+    if (detail.includes("Configuration Supabase manquante")) {
+      message = "Configuration Supabase manquante : vérifiez NEXT_PUBLIC_SUPABASE_URL et NEXT_PUBLIC_SUPABASE_ANON_KEY dans Vercel.";
+    } else if (/fetch failed|ENOTFOUND|ECONN|EAI_AGAIN|Invalid URL/i.test(detail + " " + (cause ?? ""))) {
+      message = "Le serveur n'arrive pas à joindre Supabase. Vérifiez l'URL du projet et son accessibilité.";
+    } else if (detail) {
+      message = `Erreur technique : ${detail.slice(0, 180)}`;
+    }
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
