@@ -11,7 +11,11 @@ export type CustomerUser = {
 
 export function supabaseConfig() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, "");
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  // Supabase's current key name is PUBLISHABLE_KEY; keep ANON_KEY as a
+  // backward-compatible fallback for projects still using legacy keys.
+  const anonKey =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
   if (!url || !anonKey) throw new Error("Configuration Supabase manquante.");
   return { url, anonKey };
 }
