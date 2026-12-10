@@ -60,6 +60,31 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: message, code: data?.code ?? data?.error_code ?? null }, { status });
     }
 
+    // Supabase peut répondre avec identities: [] lorsqu'un compte existe déjà.
+    // Dans ce cas, signup ne renvoie pas forcément de nouvel e-mail : demander
+    // explicitement un nouvel e-mail de confirmation pour les comptes non confirmés.
+    if (signup && Array.isArray(data?.identities) && data.identities.length === 0) {
+      const resendResponse = await fetch(`${url}/auth/v1/resend`, {
+        method: "POST",
+        headers: { apikey: anonKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "signup", email }),
+        cache: "no-store",
+      });
+      if (!resendResponse.ok) {
+        const resendData = await resendResponse.json().catch(() => ({}));
+        console.error("Supabase n'a pas pu relancer l'e-mail de confirmation:", {
+          status: resendResponse.status,
+          code: resendData?.code ?? resendData?.error_code ?? null,
+          message: resendData?.message ?? resendData?.msg ?? resendData?.error ?? null,
+        });
+      }
+      return NextResponse.json({
+        success: true,
+        connected: false,
+        message: "Si cette adresse correspond à un compte non confirmé, un nouvel e-mail de confirmation vient d'être demandé. Si votre compte est déjà confirmé, connectez-vous directement.",
+      });
+    }
+
     if (data?.access_token && data?.refresh_token) {
       const response = NextResponse.json({ success: true, connected: true });
       setCustomerCookies(response, data);
