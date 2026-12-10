@@ -26,6 +26,45 @@ export async function POST(request: NextRequest) {
       return response;
     }
 
+    if (action === "forgot_password") {
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return NextResponse.json({ error: "Saisissez une adresse e-mail valide." }, { status: 400 });
+      }
+      const redirectTo = new URL("/compte/reinitialiser", process.env.NEXT_PUBLIC_SITE_URL?.trim() || request.nextUrl.origin).toString();
+      const recoveryResponse = await fetch(`${url}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}`, {
+        method: "POST",
+        headers: { apikey: anonKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+        cache: "no-store",
+      });
+      if (!recoveryResponse.ok) {
+        const recoveryData = await recoveryResponse.json().catch(() => ({}));
+        const message = recoveryData?.msg || recoveryData?.message || recoveryData?.error_description || "Impossible d'envoyer l'e-mail de réinitialisation.";
+        return NextResponse.json({ error: message }, { status: recoveryResponse.status });
+      }
+      return NextResponse.json({ success: true, message: "Si un compte existe avec cette adresse, un e-mail de réinitialisation vient d'être envoyé. Pensez à vérifier vos courriers indésirables." });
+    }
+
+    if (action === "update_password") {
+      const accessToken = typeof body?.accessToken === "string" ? body.accessToken : "";
+      const newPassword = typeof body?.newPassword === "string" ? body.newPassword : "";
+      if (!accessToken || newPassword.length < 8 || newPassword.length > 128) {
+        return NextResponse.json({ error: "Le nouveau mot de passe doit contenir au moins 8 caractères." }, { status: 400 });
+      }
+      const updateResponse = await fetch(`${url}/auth/v1/user`, {
+        method: "PUT",
+        headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ password: newPassword }),
+        cache: "no-store",
+      });
+      const updateData = await updateResponse.json().catch(() => ({}));
+      if (!updateResponse.ok) {
+        const message = updateData?.msg || updateData?.message || updateData?.error_description || "Le mot de passe n'a pas pu être modifié. Demandez un nouveau lien.";
+        return NextResponse.json({ error: message }, { status: updateResponse.status });
+      }
+      return NextResponse.json({ success: true, message: "Votre mot de passe a été modifié. Vous pouvez maintenant vous connecter." });
+    }
+
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 128) {
       return NextResponse.json({ error: "Adresse e-mail ou mot de passe invalide. Le mot de passe doit contenir au moins 8 caractères." }, { status: 400 });
     }
