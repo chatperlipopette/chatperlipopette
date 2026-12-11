@@ -514,6 +514,7 @@ export default function ReservationForm({
                 onChange={(event) => { setCustomerEmail(event.target.value); setVerifiedEmail(""); }}
                 className="w-full rounded-xl border-2 border-gray-300 bg-white p-4 outline-none focus:border-[#E8B223]"
               />
+              <ReservationEmailVerification email={customerEmail} onVerified={setVerifiedEmail} verified={verifiedEmail === customerEmail.trim().toLowerCase() && Boolean(customerEmail.trim())} />
 
             </div>
 
