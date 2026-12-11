@@ -47,8 +47,13 @@ export async function POST(request: NextRequest) {
       if (!challenge || challenge.email !== email || challenge.exp <= Math.floor(Date.now()/1000)) {
         return NextResponse.json({ error: "Le code a expiré. Demande-en un nouveau." }, { status: 400 });
       }
-      if (challenge.attempts >= 5 || !/^\d{6}$/.test(code) || !verifyCodeHash(code, challenge.hash)) {
-        return NextResponse.json({ error: "Code incorrect. Vérifie les 6 chiffres reçus." }, { status: 400 });
+      if (challenge.attempts >= 5) {
+        return NextResponse.json({ error: "Trop de tentatives. Demande un nouveau code." }, { status: 429 });
+      }
+      if (!/^\d{6}$/.test(code) || !verifyCodeHash(code, challenge.hash)) {
+        const failed = NextResponse.json({ error: "Code incorrect. Vérifie les 6 chiffres reçus." }, { status: 400 });
+        incrementChallengeAttempts(failed, challenge);
+        return failed;
       }
       const result = NextResponse.json({ success: true, message: "Adresse e-mail vérifiée. Tu peux continuer." });
       setVerifiedCookie(result, email);
