@@ -107,7 +107,14 @@ export default function ReservationForm({
         ) ?? ""
       );
 
-    if (!customerEmail.trim() || verifiedEmail !== customerEmail.trim().toLowerCase()) {\n      setMessageErreur("Vérifie ton adresse e-mail avant de continuer.");\n      setEnvoi(false);\n      return;\n    }\n\n    /* =====================================================\n       VÉRIFICATION DES DATES
+    if (!customerEmail.trim() || verifiedEmail !== customerEmail.trim().toLowerCase()) {
+      setMessageErreur("Vérifie ton adresse e-mail avant de continuer.");
+      setEnvoi(false);
+      return;
+    }
+
+    /* =====================================================
+       VÉRIFICATION DES DATES
     ===================================================== */
 
     if (
