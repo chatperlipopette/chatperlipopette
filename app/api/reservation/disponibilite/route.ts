@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireReservationEmail } from "@/lib/reservation-email-verification";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Jeu ou dates de réservation invalides." }, { status: 400 });
     }
 
-    const blocks = await db(`catalogue_game_availability?game_code=eq.${encodeURIComponent(gameCode)}&select=blocked_manually,block_reason`);
+    if (!(await requireReservationEmail(request, email))) {\n      return NextResponse.json({ error: "Vérifie ton adresse e-mail avant de réserver." }, { status: 403 });\n    }\n\n    const blocks = await db(`catalogue_game_availability?game_code=eq.${encodeURIComponent(gameCode)}&select=blocked_manually,block_reason`);
     if (blocks[0]?.blocked_manually) {
       return NextResponse.json({ error: `Ce jeu est bloqué manuellement.${blocks[0].block_reason ? " Motif : " + blocks[0].block_reason : ""}` }, { status: 409 });
     }
