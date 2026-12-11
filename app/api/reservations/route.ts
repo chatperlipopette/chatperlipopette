@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireReservationEmail } from "@/lib/reservation-email-verification";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,6 +34,10 @@ export async function POST(request: NextRequest) {
         dateRetour <= dateDebut ||
         !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json({ error: "Informations de réservation invalides." }, { status: 400 });
+    }
+
+    if (!(await requireReservationEmail(request, email))) {
+      return NextResponse.json({ error: "Vérifie ton adresse e-mail avant de réserver." }, { status: 403 });
     }
 
     const rows = items.map((item) => ({
