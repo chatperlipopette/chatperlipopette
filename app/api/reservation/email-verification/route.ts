@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomInt } from "node:crypto";
-import { challengeFor, normalizedEmail, setChallengeCookie, setVerifiedCookie, verifyCodeHash } from "@/lib/reservation-email-verification";
+import { challengeFor, incrementChallengeAttempts, normalizedEmail, setChallengeCookie, setVerifiedCookie, verifyCodeHash } from "@/lib/reservation-email-verification";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
