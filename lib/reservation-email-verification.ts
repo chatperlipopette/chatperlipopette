@@ -38,7 +38,7 @@ export function setChallengeCookie(response: NextResponse, email: string, code: 
 export function challengeFor(request: NextRequest) {
   return decode<{email:string;hash:string;exp:number;sentAt:number;attempts:number}>(request.cookies.get(CHALLENGE_COOKIE)?.value);
 }
-export function verifyCodeHash(code: string, hash: string) {
+export function incrementChallengeAttempts(response: NextResponse, challenge: {email:string;hash:string;exp:number;sentAt:number;attempts:number}) {\n  const remaining = Math.max(1, challenge.exp - Math.floor(Date.now()/1000));\n  response.cookies.set(CHALLENGE_COOKIE, encode({ ...challenge, attempts: challenge.attempts + 1 }), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: remaining });\n}\nexport function verifyCodeHash(code: string, hash: string) {
   const a = Buffer.from(sign(code), "hex"), b = Buffer.from(hash, "hex");
   return a.length === b.length && timingSafeEqual(a,b);
 }
