@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import ReservationEmailVerification from "@/app/components/ReservationEmailVerification";
 
 /* =========================================================
    URL GOOGLE APPS SCRIPT
@@ -41,6 +42,8 @@ export default function ReservationForm({
 
   const [messageErreur, setMessageErreur] =
     useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
+  const [verifiedEmail, setVerifiedEmail] = useState("");
 
   /* =======================================================
      DATE MINIMUM
@@ -103,6 +106,12 @@ export default function ReservationForm({
           "date_retour"
         ) ?? ""
       );
+
+    if (!customerEmail.trim() || verifiedEmail !== customerEmail.trim().toLowerCase()) {
+      setMessageErreur("Vérifie ton adresse e-mail avant de continuer.");
+      setEnvoi(false);
+      return;
+    }
 
     /* =====================================================
        VÉRIFICATION DES DATES
@@ -501,8 +510,11 @@ export default function ReservationForm({
                 required
                 placeholder="exemple@email.com"
                 autoComplete="email"
+                value={customerEmail}
+                onChange={(event) => { setCustomerEmail(event.target.value); setVerifiedEmail(""); }}
                 className="w-full rounded-xl border-2 border-gray-300 bg-white p-4 outline-none focus:border-[#E8B223]"
               />
+              <ReservationEmailVerification email={customerEmail} onVerified={setVerifiedEmail} verified={verifiedEmail === customerEmail.trim().toLowerCase() && Boolean(customerEmail.trim())} />
 
             </div>
 
@@ -575,7 +587,7 @@ export default function ReservationForm({
 
         <button
           type="submit"
-          disabled={envoi}
+          disabled={envoi || !verifiedEmail}
           className="w-full rounded-xl bg-black py-4 text-lg font-bold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
         >
 

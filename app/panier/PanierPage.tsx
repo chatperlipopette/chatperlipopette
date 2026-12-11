@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { bestPromotion, type SitePromotion } from "@/lib/promotions";
+import ReservationEmailVerification from "@/app/components/ReservationEmailVerification";
 
 type CartItem = { code_barre: string; nom: string; prix_location: number; prix_caution: number; categories?: string };
 const CART_KEY = "chatperlipopette-panier-v1";
@@ -27,6 +28,8 @@ export default function PanierPage() {
   const [partnerBusy, setPartnerBusy] = useState(false);
   const [huntCode, setHuntCode] = useState("");
   const [bookingComplete, setBookingComplete] = useState(false);
+  const [verifiedEmail, setVerifiedEmail] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
 
   useEffect(() => {
     try { setItems(JSON.parse(localStorage.getItem(CART_KEY) || "[]")); } catch { setItems([]); }
@@ -82,6 +85,8 @@ export default function PanierPage() {
     setError("");
     if (!items.length) { setError("Ton panier est vide."); return; }
     if (!days) { setError("Choisis une date de début et une date de retour valides."); return; }
+    const submittedEmail = String(new FormData(event.currentTarget).get("email") || "").trim().toLowerCase();
+    if (!submittedEmail || verifiedEmail !== submittedEmail) { setError("Vérifie ton adresse e-mail avant de continuer."); return; }
     if (total <= 0) { setError("Le montant de location doit être supérieur à zéro."); return; }
     setBusy(true);
     const form = new FormData(event.currentTarget);
@@ -241,14 +246,15 @@ export default function PanierPage() {
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 <label className="font-semibold">Prénom<input required name="prenom" autoComplete="given-name" className="mt-2 w-full rounded-xl border p-3"/></label>
                 <label className="font-semibold">Nom<input required name="nom" autoComplete="family-name" className="mt-2 w-full rounded-xl border p-3"/></label>
-                <label className="font-semibold">E-mail<input required type="email" name="email" autoComplete="email" className="mt-2 w-full rounded-xl border p-3"/></label>
+                <label className="font-semibold">E-mail<input required type="email" name="email" autoComplete="email" value={customerEmail} onChange={e => { setCustomerEmail(e.target.value); setVerifiedEmail(""); }} className="mt-2 w-full rounded-xl border p-3"/></label>
                 <label className="font-semibold">Téléphone<input required type="tel" name="telephone" autoComplete="tel" className="mt-2 w-full rounded-xl border p-3"/></label>
               </div>
+              <ReservationEmailVerification email={customerEmail} onVerified={setVerifiedEmail} verified={Boolean(verifiedEmail)} />
               <label className="mt-4 block font-semibold">Message (facultatif)<textarea name="message" rows={3} className="mt-2 w-full rounded-xl border p-3"/></label>
             </section>
 
             {error && <p role="alert" className="rounded-xl bg-red-100 p-4 font-semibold text-red-800">{error}</p>}
-            <button disabled={busy || !days || !items.length} className="w-full rounded-xl bg-[#24211B] px-6 py-4 text-lg font-black text-white disabled:opacity-50">{busy ? "Préparation du paiement…" : `Payer l'acompte de ${euro(deposit)} avec SumUp`}</button>
+            <button disabled={busy || !days || !items.length || !verifiedEmail} className="w-full rounded-xl bg-[#24211B] px-6 py-4 text-lg font-black text-white disabled:opacity-50">{busy ? "Préparation du paiement…" : `Payer l'acompte de ${euro(deposit)} avec SumUp`}</button>
             <p className="text-center text-xs text-gray-500">La demande reste soumise à vérification avant confirmation définitive. Le paiement de l'acompte est effectué sur la page sécurisée SumUp.</p>
           </form>
         )}

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireReservationEmail } from "@/lib/reservation-email-verification";
 
 export const dynamic = "force-dynamic";
 
@@ -29,8 +30,12 @@ export async function POST(request: NextRequest) {
     const start = String(body.date_debut || "");
     const end = String(body.date_retour || "");
     const email = String(body.email || "").trim();
-    if (!gameCode || !gameName || !/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || end < start) {
+    if (!gameCode || !gameName || !/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || end < start || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json({ error: "Jeu ou dates de réservation invalides." }, { status: 400 });
+    }
+
+    if (!(await requireReservationEmail(request, email))) {
+      return NextResponse.json({ error: "Vérifie ton adresse e-mail avant de réserver." }, { status: 403 });
     }
 
     const blocks = await db(`catalogue_game_availability?game_code=eq.${encodeURIComponent(gameCode)}&select=blocked_manually,block_reason`);
