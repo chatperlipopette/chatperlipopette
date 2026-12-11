@@ -29,6 +29,7 @@ export default function PanierPage() {
   const [huntCode, setHuntCode] = useState("");
   const [bookingComplete, setBookingComplete] = useState(false);
   const [verifiedEmail, setVerifiedEmail] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
 
   useEffect(() => {
     try { setItems(JSON.parse(localStorage.getItem(CART_KEY) || "[]")); } catch { setItems([]); }
@@ -245,10 +246,10 @@ export default function PanierPage() {
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 <label className="font-semibold">Prénom<input required name="prenom" autoComplete="given-name" className="mt-2 w-full rounded-xl border p-3"/></label>
                 <label className="font-semibold">Nom<input required name="nom" autoComplete="family-name" className="mt-2 w-full rounded-xl border p-3"/></label>
-                <label className="font-semibold">E-mail<input required type="email" name="email" autoComplete="email" onChange={() => setVerifiedEmail("")} className="mt-2 w-full rounded-xl border p-3"/></label>
+                <label className="font-semibold">E-mail<input required type="email" name="email" autoComplete="email" value={customerEmail} onChange={e => { setCustomerEmail(e.target.value); setVerifiedEmail(""); }} className="mt-2 w-full rounded-xl border p-3"/></label>
                 <label className="font-semibold">Téléphone<input required type="tel" name="telephone" autoComplete="tel" className="mt-2 w-full rounded-xl border p-3"/></label>
               </div>
-              <ReservationEmailVerification email={verifiedEmail ? verifiedEmail : ""} onVerified={setVerifiedEmail} verified={Boolean(verifiedEmail)} />
+              <ReservationEmailVerification email={customerEmail} onVerified={setVerifiedEmail} verified={Boolean(verifiedEmail)} />
               <label className="mt-4 block font-semibold">Message (facultatif)<textarea name="message" rows={3} className="mt-2 w-full rounded-xl border p-3"/></label>
             </section>
 
