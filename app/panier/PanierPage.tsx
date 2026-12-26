@@ -28,6 +28,7 @@ export default function PanierPage() {
   const [partnerBusy, setPartnerBusy] = useState(false);
   const [huntCode, setHuntCode] = useState("");
   const [bookingComplete, setBookingComplete] = useState(false);
+  const [bookingNotice, setBookingNotice] = useState("");
   const [verifiedEmail, setVerifiedEmail] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
 
@@ -87,7 +88,6 @@ export default function PanierPage() {
     if (!days) { setError("Choisis une date de début et une date de retour valides."); return; }
     const submittedEmail = String(new FormData(event.currentTarget).get("email") || "").trim().toLowerCase();
     if (!submittedEmail || verifiedEmail !== submittedEmail) { setError("Vérifie ton adresse e-mail avant de continuer."); return; }
-    if (total <= 0) { setError("Le montant de location doit être supérieur à zéro."); return; }
     setBusy(true);
     const form = new FormData(event.currentTarget);
     const customer = {
@@ -142,9 +142,12 @@ export default function PanierPage() {
         method: "POST",
         mode: "no-cors",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(booking),
-      });
+        body: JSON.stringify({ ...booking, statut_demande: reservationResult.waitlisted ? "Liste d’attente - validation administrative" : "En attente de validation administrative" }),
+      }).catch(() => {});
 
+      setBookingNotice(reservationResult.waitlisted
+        ? "Un jeu est actuellement indisponible. Ta demande a été placée sur liste d’attente pour validation manuelle. Aucun paiement n’a été effectué."
+        : "Ta demande est enregistrée et reste en attente de validation. Aucun paiement n’a été effectué. Nous te recontacterons après vérification.");
       localStorage.removeItem(CART_KEY);
       setItems([]);
       setBookingComplete(true);
@@ -165,7 +168,7 @@ export default function PanierPage() {
         <p className="mt-2 text-gray-600">Regroupe plusieurs jeux dans une seule demande de réservation.</p>
 
         {bookingComplete ? (
-          <section className="mt-8 rounded-2xl bg-white p-8 text-center shadow-sm"><div className="text-5xl">🎉</div><h2 className="mt-4 text-2xl font-black">Demande envoyée !</h2><p className="mt-2 text-gray-700">Ta demande est enregistrée et reste en attente de validation. Aucun paiement n’a été effectué. Nous te recontacterons après vérification.</p><Link href="/catalogue" className="mt-5 inline-block rounded-xl bg-[#E8B223] px-5 py-3 font-bold">Retour au catalogue</Link></section>
+          <section className="mt-8 rounded-2xl bg-white p-8 text-center shadow-sm"><div className="text-5xl">🎉</div><h2 className="mt-4 text-2xl font-black">Demande envoyée !</h2><p className="mt-2 text-gray-700">{bookingNotice}</p><Link href="/catalogue" className="mt-5 inline-block rounded-xl bg-[#E8B223] px-5 py-3 font-bold">Retour au catalogue</Link></section>
         ) : items.length === 0 ? (
           <section className="mt-8 rounded-2xl bg-white p-8 text-center shadow-sm">
             <p className="text-xl font-bold">Ton panier est vide.</p>
@@ -231,8 +234,8 @@ export default function PanierPage() {
                 {huntCode.trim() && <p className="text-sm text-green-700">Réduction du code chasse : calculée après vérification avant paiement.</p>}
                 <p className="flex justify-between border-t pt-2 text-lg"><span>Total estimatif location</span><strong>{euro(estimatedTotal)}</strong></p>
                 <p className="flex justify-between"><span>Caution (à part)</span><strong>{euro(caution)}</strong></p>
-                <p className="flex justify-between text-lg text-[#806000]"><span>Acompte estimé (30 %)</span><strong>{euro(deposit)}</strong></p>
-                <p className="text-xs text-gray-500">Réduction de 2 % pour 2 jeux, de 5 % à partir de 3 jeux. La caution n'est pas incluse dans le paiement de l'acompte.</p>
+                <p className="flex justify-between text-lg text-[#806000]"><span>Acompte indicatif après acceptation</span><strong>{euro(deposit)}</strong></p>
+                <p className="text-xs text-gray-500">Réduction de 2 % pour 2 jeux, de 5 % à partir de 3 jeux. La caution n'est pas incluse dans l'acompte. Le montant définitif sera confirmé après validation de la demande.</p>
               </div>
             </section>
 
