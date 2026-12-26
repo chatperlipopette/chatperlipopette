@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireReservationEmail } from "@/lib/reservation-email-verification";
+import { canRequestUnavailable } from "@/lib/catalogue-access";
 
 export const dynamic = "force-dynamic";
 
@@ -43,27 +44,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `Ce jeu est bloqué manuellement.${blocks[0].block_reason ? " Motif : " + blocks[0].block_reason : ""}` }, { status: 409 });
     }
 
-    const reservations = await db(
-      `game_reservations?game_code=eq.${encodeURIComponent(gameCode)}&status=in.(pending,confirmed)&date_debut=lte.${end}&date_retour=gte.${start}&select=id,date_debut,date_retour,status`
-    );
-    if (reservations.length) {
-      return NextResponse.json({ error: "Ce jeu est déjà demandé ou réservé sur ces dates. Choisis une autre période." }, { status: 409 });
-    }
-
-    const inserted = await db("game_reservations", {
+    const allowWaitlist = await canRequestUnavailable(request);
+    const inserted = await db("rpc/create_game_reservations", {
       method: "POST",
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify([{
-        game_code: gameCode,
-        game_name: gameName,
-        date_debut: start,
-        date_retour: end,
-        status: "pending",
-        customer_email: email || null,
-      }]),
+      body: JSON.stringify({
+        p_items: [{ game_code: gameCode, game_name: gameName }],
+        p_date_debut: start,
+        p_date_retour: end,
+        p_customer_email: email.toLowerCase(),
+        p_customer_name: null,
+        p_customer_phone: null,
+        p_allow_waitlist: allowWaitlist,
+      }),
     });
-    return NextResponse.json({ ok: true, reservationId: inserted[0]?.id });
+    return NextResponse.json({ ok: true, reservationIds: inserted?.reservation_ids || [], waitlisted: Boolean(inserted?.waitlisted) });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Impossible de vérifier la disponibilité." }, { status: 502 });
+    const message = error instanceof Error ? error.message : "Impossible de vérifier la disponibilité.";
+    if (message.includes("STOCK_UNAVAILABLE")) return NextResponse.json({ error: "Ce jeu n'a plus d'exemplaire disponible sur ces dates." }, { status: 409 });
+    return NextResponse.json({ error: message }, { status: 502 });
   }
 }

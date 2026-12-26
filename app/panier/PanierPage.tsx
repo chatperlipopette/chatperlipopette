@@ -28,6 +28,7 @@ export default function PanierPage() {
   const [partnerBusy, setPartnerBusy] = useState(false);
   const [huntCode, setHuntCode] = useState("");
   const [bookingComplete, setBookingComplete] = useState(false);
+  const [bookingNotice, setBookingNotice] = useState("");
   const [verifiedEmail, setVerifiedEmail] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
 
@@ -74,7 +75,7 @@ export default function PanierPage() {
   const partnerRate = partner.active ? (partner.discountType === "free" ? 1 : Math.min(100, Math.max(0, Number(partner.discountPercent) || 0)) / 100) : 0;
   const estimatedPartnerDiscount = Math.round(total * partnerRate * 100) / 100;
   const afterPartner = Math.max(0, Math.round((total - estimatedPartnerDiscount) * 100) / 100);
-  // La réduction chasse est configurée par énigme et calculée côté serveur au paiement.
+  // Le code de chasse sera vérifié au moment de préparer le paiement après acceptation.
   // Ne pas afficher une estimation fixe qui pourrait être différente du pourcentage réel.
   const estimatedTotal = afterPartner;
   const deposit = Math.round(estimatedTotal * 0.3 * 100) / 100;
@@ -87,7 +88,6 @@ export default function PanierPage() {
     if (!days) { setError("Choisis une date de début et une date de retour valides."); return; }
     const submittedEmail = String(new FormData(event.currentTarget).get("email") || "").trim().toLowerCase();
     if (!submittedEmail || verifiedEmail !== submittedEmail) { setError("Vérifie ton adresse e-mail avant de continuer."); return; }
-    if (total <= 0) { setError("Le montant de location doit être supérieur à zéro."); return; }
     setBusy(true);
     const form = new FormData(event.currentTarget);
     const customer = {
@@ -98,36 +98,29 @@ export default function PanierPage() {
       message: String(form.get("message") || ""),
     };
     try {
-      // Le serveur relit les prix du catalogue et vérifie l'avantage partenaire.
-      const paymentResponse = await fetch("/api/reservation/acompte", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: items.map(item => ({ code_barre: item.code_barre })), date_debut: start, date_retour: end, hunt_code: huntCode.trim().toUpperCase() }),
-      });
-      const payment = await paymentResponse.json().catch(() => ({}));
-      if (!paymentResponse.ok) throw new Error(payment.error || "Impossible de calculer la réservation.");
+      // La réservation est d'abord enregistrée comme demande en attente.
+      // Aucun checkout SumUp n'est créé avant la validation manuelle.
       const booking = {
         ...customer,
         jeux: items,
-        jeu: payment.gameNames,
+        jeu: items.map((item) => item.nom).join(", "),
         codes_barres: items.map((item) => item.code_barre).join(", "),
         date_debut: start,
         date_retour: end,
-        nombre_jours: payment.days,
-        sous_total_location: payment.subtotal,
-        reduction_promotion: payment.promotionDiscount || 0,
-        reduction_panier_pourcentage: payment.basketRate,
-        reduction_panier: payment.basketDiscount,
-        reduction_partenaire: payment.partnerDiscount,
-        reduction_chasse_codes: payment.huntDiscount || 0,
-        code_chasse: payment.huntCode || "",
-        partenaire: payment.partnerName || "",
-        total_location: payment.total,
-        caution_totale: payment.caution,
-        acompte_30_pourcent: payment.deposit,
-        statut_paiement: payment.free ? "Location offerte - paiement non requis" : "En attente de paiement de l'acompte",
+        nombre_jours: days,
+        sous_total_location: originalSubtotal,
+        reduction_promotion: promotionDiscount,
+        reduction_panier_pourcentage: discountRate * 100,
+        reduction_panier: discount,
+        reduction_partenaire: estimatedPartnerDiscount,
+        code_chasse: huntCode.trim().toUpperCase(),
+        partenaire: partner.name || "",
+        total_location: estimatedTotal,
+        caution_totale: caution,
+        acompte_30_pour_cent: deposit,
+        statut_paiement: "En attente de validation administrative - aucun paiement demandé",
       };
-      // Enregistrer une ligne par jeu dans Supabase pour l'espace administrateur.
+
       const reservationResponse = await fetch("/api/reservations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -136,24 +129,30 @@ export default function PanierPage() {
           date_debut: start,
           date_retour: end,
           customer_email: customer.email,
+          customer_name: [customer.prenom, customer.nom].filter(Boolean).join(" "),
+          customer_phone: customer.telephone,
+          hunt_code: huntCode.trim().toUpperCase(),
         }),
       });
       const reservationResult = await reservationResponse.json().catch(() => ({}));
       if (!reservationResponse.ok) {
-        throw new Error(reservationResult.error || "Impossible d'enregistrer les réservations.");
+        throw new Error(reservationResult.error || "Impossible d'enregistrer la demande. Vérifie les dates et le stock.");
       }
 
       await fetch(GOOGLE_SCRIPT_URL, {
         method: "POST",
         mode: "no-cors",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(booking),
-      });
-      if (payment.free) {
-        localStorage.removeItem(CART_KEY); setItems([]); setBookingComplete(true); setBusy(false); return;
-      }
-      if (!payment.checkoutUrl) throw new Error("SumUp n'a pas fourni de lien de paiement.");
-      window.location.assign(payment.checkoutUrl);
+        body: JSON.stringify({ ...booking, statut_demande: reservationResult.waitlisted ? "Liste d’attente - validation administrative" : "En attente de validation administrative" }),
+      }).catch(() => {});
+
+      setBookingNotice(reservationResult.waitlisted
+        ? "Un jeu est actuellement indisponible. Ta demande a été placée sur liste d’attente pour validation manuelle. Aucun paiement n’a été effectué."
+        : "Ta demande est enregistrée et reste en attente de validation. Aucun paiement n’a été effectué. Nous te recontacterons après vérification.");
+      localStorage.removeItem(CART_KEY);
+      setItems([]);
+      setBookingComplete(true);
+      setBusy(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Une erreur est survenue. Réessaie.");
       setBusy(false);
@@ -170,7 +169,7 @@ export default function PanierPage() {
         <p className="mt-2 text-gray-600">Regroupe plusieurs jeux dans une seule demande de réservation.</p>
 
         {bookingComplete ? (
-          <section className="mt-8 rounded-2xl bg-white p-8 text-center shadow-sm"><div className="text-5xl">🎉</div><h2 className="mt-4 text-2xl font-black">Ta location est offerte !</h2><p className="mt-2 text-gray-700">Ta demande a été transmise. Nous allons vérifier les disponibilités et te recontacter pour confirmer.</p><Link href="/catalogue" className="mt-5 inline-block rounded-xl bg-[#E8B223] px-5 py-3 font-bold">Retour au catalogue</Link></section>
+          <section className="mt-8 rounded-2xl bg-white p-8 text-center shadow-sm"><div className="text-5xl">🎉</div><h2 className="mt-4 text-2xl font-black">Demande envoyée !</h2><p className="mt-2 text-gray-700">{bookingNotice}</p><Link href="/catalogue" className="mt-5 inline-block rounded-xl bg-[#E8B223] px-5 py-3 font-bold">Retour au catalogue</Link></section>
         ) : items.length === 0 ? (
           <section className="mt-8 rounded-2xl bg-white p-8 text-center shadow-sm">
             <p className="text-xl font-bold">Ton panier est vide.</p>
@@ -236,8 +235,8 @@ export default function PanierPage() {
                 {huntCode.trim() && <p className="text-sm text-green-700">Réduction du code chasse : calculée après vérification avant paiement.</p>}
                 <p className="flex justify-between border-t pt-2 text-lg"><span>Total estimatif location</span><strong>{euro(estimatedTotal)}</strong></p>
                 <p className="flex justify-between"><span>Caution (à part)</span><strong>{euro(caution)}</strong></p>
-                <p className="flex justify-between text-lg text-[#806000]"><span>Acompte estimé (30 %)</span><strong>{euro(deposit)}</strong></p>
-                <p className="text-xs text-gray-500">Réduction de 2 % pour 2 jeux, de 5 % à partir de 3 jeux. La caution n'est pas incluse dans le paiement de l'acompte.</p>
+                <p className="flex justify-between text-lg text-[#806000]"><span>Acompte indicatif après acceptation</span><strong>{euro(deposit)}</strong></p>
+                <p className="text-xs text-gray-500">Réduction de 2 % pour 2 jeux, de 5 % à partir de 3 jeux. La caution n'est pas incluse dans l'acompte. Le montant définitif sera confirmé après validation de la demande.</p>
               </div>
             </section>
 
@@ -254,8 +253,8 @@ export default function PanierPage() {
             </section>
 
             {error && <p role="alert" className="rounded-xl bg-red-100 p-4 font-semibold text-red-800">{error}</p>}
-            <button disabled={busy || !days || !items.length || !verifiedEmail} className="w-full rounded-xl bg-[#24211B] px-6 py-4 text-lg font-black text-white disabled:opacity-50">{busy ? "Préparation du paiement…" : `Payer l'acompte de ${euro(deposit)} avec SumUp`}</button>
-            <p className="text-center text-xs text-gray-500">La demande reste soumise à vérification avant confirmation définitive. Le paiement de l'acompte est effectué sur la page sécurisée SumUp.</p>
+            <button disabled={busy || !days || !items.length || !verifiedEmail} className="w-full rounded-xl bg-[#24211B] px-6 py-4 text-lg font-black text-white disabled:opacity-50">{busy ? "Envoi de la demande…" : `Envoyer ma demande de réservation`}</button>
+            <p className="text-center text-xs text-gray-500">Ta demande sera vérifiée manuellement. Aucun paiement ne sera demandé avant son acceptation.</p>
           </form>
         )}
       </div>

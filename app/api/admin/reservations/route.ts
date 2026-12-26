@@ -21,6 +21,67 @@ export async function PATCH(request: NextRequest) {
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
     if (!url || !key) return NextResponse.json({ error: "Configuration Supabase manquante." }, { status: 500 });
 
+    if (status === "confirmed") {
+      const confirmResponse = await fetch(`${url}/rest/v1/rpc/confirm_game_reservation`, {
+        method: "POST",
+        headers: {
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ p_reservation_id: Number(id) }),
+        cache: "no-store",
+      });
+      if (!confirmResponse.ok) {
+        const detail = await confirmResponse.text();
+        if (detail.includes("STOCK_REDUCED_BELOW_RESERVED")) {
+          return NextResponse.json({ error: "Le stock actuel est inférieur au nombre de demandes déjà enregistrées. Augmente le stock ou refuse une autre demande avant d'accepter celle-ci." }, { status: 409 });
+        }
+        if (detail.includes("RESERVATION_NOT_FOUND")) {
+          return NextResponse.json({ error: "Réservation introuvable." }, { status: 404 });
+        }
+        console.error("Validation réservation:", confirmResponse.status, detail.slice(0, 300));
+        return NextResponse.json({ error: "Impossible de valider cette réservation." }, { status: 502 });
+      }
+      const read = await fetch(`${url}/rest/v1/game_reservations?id=eq.${encodeURIComponent(String(id))}&select=*`, {
+        headers: { apikey: key, Authorization: `Bearer ${key}` },
+        cache: "no-store",
+      });
+      const rows = read.ok ? await read.json() : [];
+      const reservation = rows[0] || { id, status: "confirmed" };
+      let payment: Record<string, unknown> | null = null;
+      let paymentError = "";
+      const groupId = typeof reservation.reservation_group_id === "string" ? reservation.reservation_group_id : "";
+      if (groupId) {
+        const groupRead = await fetch(
+          `${url}/rest/v1/game_reservations?reservation_group_id=eq.${encodeURIComponent(groupId)}&select=id,status,payment_url&order=id.asc`,
+          { headers: { apikey: key, Authorization: `Bearer ${key}` }, cache: "no-store" },
+        );
+        const groupRows = groupRead.ok ? await groupRead.json().catch(() => []) : [];
+        const allConfirmed = Array.isArray(groupRows) && groupRows.length > 0 && groupRows.every((row: { status?: string }) => row.status === "confirmed");
+        const existingPayment = Array.isArray(groupRows) ? groupRows.find((row: { payment_url?: string | null }) => row.payment_url) : null;
+        if (allConfirmed && !existingPayment) {
+          const paymentResponse = await fetch(new URL("/api/reservation/acompte", request.url), {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(request.headers.get("cookie") ? { cookie: request.headers.get("cookie") as string } : {}),
+            },
+            body: JSON.stringify({ reservation_group_id: groupId }),
+            cache: "no-store",
+          });
+          const paymentResult = await paymentResponse.json().catch(() => ({}));
+          if (paymentResponse.ok) {
+            payment = paymentResult;
+            if (paymentResult.emailSent === false) paymentError = "Le lien SumUp a été créé et conservé, mais l'e-mail n'a pas été envoyé. Copie le lien depuis l'administration et transmets-le au client.";
+          } else paymentError = paymentResult.error || "La réservation est acceptée, mais la création du paiement a échoué.";
+        } else if (existingPayment?.payment_url) {
+          payment = { checkoutUrl: existingPayment.payment_url, alreadyCreated: true };
+        }
+      }
+      return NextResponse.json({ success: true, reservation, payment, paymentError });
+    }
+
     const response = await fetch(
       `${url}/rest/v1/game_reservations?id=eq.${encodeURIComponent(String(id))}`,
       {

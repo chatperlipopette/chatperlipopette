@@ -1,15 +1,49 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { getGames, type Game } from "@/lib/games";
-import { getPartnerById, getPartnerSessionId, getConfig } from "@/lib/partner-access";
+import { getConfig } from "@/lib/partner-access";
 import { bestPromotion, type SitePromotion } from "@/lib/promotions";
+import { isAdminSession } from "@/lib/admin-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
+  if (!(await isAdminSession())) {
+    return NextResponse.json({ error: "Le paiement ne peut être préparé qu'après validation administrative." }, { status: 401 });
+  }
+
   try {
+
     const body = await request.json();
+    const reservationGroupId = typeof body?.reservation_group_id === "string" ? body.reservation_group_id.trim() : "";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reservationGroupId)) {
+      return NextResponse.json({ error: "Un paiement doit être rattaché à un panier de réservations." }, { status: 400 });
+    }
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/rest\/v1\/?$/i, "").replace(/\/+$/, "");
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    if (!supabaseUrl || !supabaseKey) return NextResponse.json({ error: "Configuration Supabase manquante." }, { status: 500 });
+    const groupResponse = await fetch(supabaseUrl + "/rest/v1/game_reservations?reservation_group_id=eq." + encodeURIComponent(reservationGroupId) + "&select=id,status,game_code,date_debut,date_retour,customer_email,payment_url,payment_checkout_id,payment_reference,reservation_partner_id,reservation_partner_name,reservation_partner_discount_type,reservation_partner_discount_percent,reservation_hunt_code&order=id.asc", {
+      headers: { apikey: supabaseKey, Authorization: "Bearer " + supabaseKey }, cache: "no-store",
+    });
+    const groupRows = groupResponse.ok ? await groupResponse.json().catch(() => []) : [];
+    if (!groupResponse.ok) return NextResponse.json({ error: "Impossible de vérifier le panier dans Supabase." }, { status: 502 });
+    if (!Array.isArray(groupRows) || groupRows.length === 0) return NextResponse.json({ error: "Panier de réservation introuvable." }, { status: 404 });
+    if (groupRows.some((row: { status?: string }) => row.status !== "confirmed")) {
+      return NextResponse.json({ error: "Paiement bloqué : tous les jeux du panier doivent être acceptés par l'administration." }, { status: 409 });
+    }
+    const existingPayment = groupRows.find((row: { payment_url?: string | null }) => row.payment_url);
+    if (existingPayment?.payment_url) return NextResponse.json({ checkoutUrl: existingPayment.payment_url, checkoutId: existingPayment.payment_checkout_id, reference: existingPayment.payment_reference, alreadyCreated: true });
+    const startDate = String(groupRows[0].date_debut || "");
+    const endDate = String(groupRows[0].date_retour || "");
+    if (groupRows.some((row: { date_debut?: string; date_retour?: string; customer_email?: string }) => row.date_debut !== startDate || row.date_retour !== endDate || row.customer_email !== groupRows[0].customer_email)) {
+      return NextResponse.json({ error: "Les informations du panier sont incohérentes." }, { status: 409 });
+    }
+    body.items = groupRows.map((row: { game_code?: string }) => ({ code_barre: row.game_code || "" }));
+    body.date_debut = startDate;
+    body.date_retour = endDate;
+    body.hunt_code = typeof groupRows[0].reservation_hunt_code === "string" ? groupRows[0].reservation_hunt_code : "";
+
     const items = Array.isArray(body?.items) ? body.items : [];
     if (items.length === 0 && body?.amount !== undefined && body?.game) {
       const legacyAmount = Number(body.amount);
@@ -49,9 +83,13 @@ export async function POST(request: NextRequest) {
     const basketDiscount = Math.round(afterPromotions * basketRate * 100) / 100;
     const afterBasket = Math.max(0, afterPromotions - basketDiscount);
 
-    let partner = null;
-    const partnerId = await getPartnerSessionId();
-    if (partnerId) partner = await getPartnerById(partnerId);
+    const storedPartnerId = typeof groupRows[0].reservation_partner_id === "string" ? groupRows[0].reservation_partner_id : "";
+    const partner = storedPartnerId ? {
+      id: storedPartnerId,
+      name: groupRows[0].reservation_partner_name || null,
+      discount_type: groupRows[0].reservation_partner_discount_type,
+      discount_percent: groupRows[0].reservation_partner_discount_percent,
+    } : null;
     const partnerRate = partner?.discount_type === "free" ? 1 : partner?.discount_type === "percent" ? Math.min(100, Math.max(0, Number(partner.discount_percent) || 0)) / 100 : 0;
     const partnerDiscount = Math.round(afterBasket * partnerRate * 100) / 100;
     const afterPartner = Math.max(0, Math.round((afterBasket - partnerDiscount) * 100) / 100);
@@ -126,11 +164,49 @@ export async function POST(request: NextRequest) {
       if (huntCode) await releaseHuntCode(huntCode, checkoutReference);
       return NextResponse.json({ error: "SumUp n'a pas pu créer le paiement de l'acompte. Réessaie plus tard." }, { status: 502 });
     }
+    const savedPayment = await fetch(supabaseUrl + "/rest/v1/game_reservations?reservation_group_id=eq." + encodeURIComponent(reservationGroupId), {
+      method: "PATCH",
+      headers: { apikey: supabaseKey, Authorization: "Bearer " + supabaseKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        payment_url: payment.hosted_checkout_url,
+        payment_checkout_id: String(payment.id),
+        payment_reference: checkoutReference,
+        payment_created_at: new Date().toISOString(),
+      }),
+      cache: "no-store",
+    });
+    if (!savedPayment.ok) {
+      console.error("Lien SumUp créé mais non enregistré:", savedPayment.status, await savedPayment.text());
+      return NextResponse.json({ error: "SumUp a créé le paiement, mais son lien n'a pas pu être enregistré. Ne relance pas le paiement avant vérification.", checkoutUrl: payment.hosted_checkout_url, checkoutId: payment.id, reference: checkoutReference }, { status: 502 });
+    }
+
+    let emailSent = false;
+    const resendKey = process.env.RESEND_API_KEY?.trim();
+    const customerEmail = String(groupRows[0].customer_email || "");
+    if (resendKey && customerEmail) {
+      const safeNames = gameNames.replace(/[&<>"']/g, (character: string) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character] || character));
+      const emailResponse = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + resendKey, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          from: "Chat’Perlipopette <reservation@thechatperlipopette.com>",
+          to: [customerEmail],
+          subject: "Votre réservation Chat’Perlipopette est acceptée",
+          html: "<p>Bonjour,</p><p>Votre demande pour " + safeNames + " a été acceptée.</p><p>Votre acompte est de <strong>" + deposit.toFixed(2) + " €</strong>.</p><p><a href=\"" + payment.hosted_checkout_url + "\">Régler mon acompte avec SumUp</a></p><p>Merci,<br>Chat’Perlipopette</p>",
+        }),
+        cache: "no-store",
+      }).catch(() => null);
+      emailSent = Boolean(emailResponse?.ok);
+      if (!emailSent) console.error("E-mail de paiement non envoyé via Resend:", emailResponse?.status);
+    } else {
+      console.error("E-mail de paiement non envoyé : RESEND_API_KEY ou e-mail client manquant.");
+    }
+
     if (partner) await incrementPartnerUsage(partner.id);
     return NextResponse.json({
       checkoutUrl: payment.hosted_checkout_url, checkoutId: payment.id, reference: checkoutReference,
       days, subtotal, promotionDiscount, afterPromotions, basketDiscount, basketRate: basketRate * 100, partnerDiscount, huntDiscount, huntCode: huntCode || null,
-      partnerName: partner?.name || null, total, deposit, caution, gameNames,
+      partnerName: partner?.name || null, total, deposit, caution, gameNames, emailSent,
     });
   } catch (error) {
     console.error("Reservation deposit checkout error:", error);

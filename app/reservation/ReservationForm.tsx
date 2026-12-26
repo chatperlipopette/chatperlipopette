@@ -39,6 +39,7 @@ export default function ReservationForm({
 
   const [messageSucces, setMessageSucces] =
     useState(false);
+  const [messageSuccesTexte, setMessageSuccesTexte] = useState("Votre demande est enregistrée et reste en attente de validation. Aucun paiement n’a été effectué.");
 
   const [messageErreur, setMessageErreur] =
     useState("");
@@ -216,7 +217,7 @@ export default function ReservationForm({
     ===================================================== */
 
     try {
-      // Enregistrer la réservation dans Supabase avant de lancer le paiement.
+      // Enregistrer la demande en attente dans Supabase.
       const reservationResponse = await fetch("/api/reservations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -226,6 +227,8 @@ export default function ReservationForm({
           date_debut: dateDebut,
           date_retour: dateRetour,
           customer_email: data.email,
+          customer_name: [data.prenom, data.nom].filter(Boolean).join(" "),
+          customer_phone: data.telephone,
         }),
       });
       const reservationResult = await reservationResponse.json().catch(() => ({}));
@@ -233,44 +236,32 @@ export default function ReservationForm({
         throw new Error(reservationResult.error || "Impossible d'enregistrer la réservation.");
       }
 
-      // Conserver également l'envoi historique vers Google Sheets.
+      // Conserver l'envoi historique vers Google Sheets, sans lancer de paiement.
       await fetch(GOOGLE_SCRIPT_URL, {
         method: "POST",
         mode: "no-cors",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({
           ...data,
-          statut_paiement: "En attente de paiement de l'acompte",
+          statut_paiement: "En attente de validation administrative - aucun paiement demandé",
+          statut_demande: reservationResult.waitlisted ? "Liste d’attente - validation administrative" : "En attente de validation administrative",
         }),
-      });
+      }).catch(() => {});
 
-      // Créer le paiement unique de l'acompte sur SumUp.
-      const paymentResponse = await fetch("/api/reservation/acompte", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          amount: acompte,
-          game: jeu,
-        }),
-      });
-
-      const paymentData = await paymentResponse.json().catch(() => ({}));
-
-      if (!paymentResponse.ok || !paymentData.checkoutUrl) {
-        throw new Error(
-          paymentData.error || "Impossible de créer le paiement de l'acompte."
-        );
-      }
-
-      // Redirection vers la page sécurisée SumUp.
-      window.location.assign(paymentData.checkoutUrl);
+      setMessageSuccesTexte(reservationResult.waitlisted
+        ? "Le jeu est actuellement indisponible. Votre demande a été placée sur liste d’attente pour validation manuelle. Aucun paiement n’a été effectué."
+        : "Votre demande est enregistrée et reste en attente de validation. Aucun paiement n’a été effectué. Nous vous recontacterons après vérification.");
+      setMessageSucces(true);
+      form.reset();
+      setCustomerEmail("");
+      setVerifiedEmail("");
       return;
     } catch (error) {
-      console.error("Erreur paiement acompte :", error);
+      console.error("Erreur enregistrement demande :", error);
       setMessageErreur(
         error instanceof Error
           ? error.message
-          : "Impossible de préparer le paiement. Veuillez réessayer."
+          : "Impossible d'enregistrer la demande. Veuillez réessayer."
       );
     } finally {
 
@@ -303,7 +294,7 @@ export default function ReservationForm({
           </h2>
 
           <p className="mt-2 text-green-700">
-            Votre demande de réservation a bien été envoyée.
+            {messageSuccesTexte}
           </p>
 
           <p className="mt-2 text-sm text-green-700">
@@ -593,7 +584,7 @@ export default function ReservationForm({
 
           {envoi
             ? "⏳ Envoi en cours..."
-            : "💳 Continuer vers le paiement de l’acompte"}
+            : "Envoyer ma demande de réservation"}
 
         </button>
 
