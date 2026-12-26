@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type Game = {
   code_barre: string;
@@ -29,7 +29,7 @@ export default function GestionJeuxClient({ games }: { games: Game[] }) {
   const [stock, setStock] = useState<Record<string, number>>({});
   const [stockLoading, setStockLoading] = useState(true);
 
-  useState(() => {
+  useEffect(() => {
     fetch("/api/admin/stock").then(async (response) => {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Lecture du stock impossible.");
@@ -37,8 +37,7 @@ export default function GestionJeuxClient({ games }: { games: Game[] }) {
       for (const row of result.stock || []) values[row.game_code] = Number(row.quantity);
       setStock(values);
     }).catch((error) => setMessage(error instanceof Error ? error.message : "Lecture du stock impossible.")).finally(() => setStockLoading(false));
-    return null;
-  });
+  }, []);
 
   const visibleGames = (() => {
     const normalize = (value: unknown) => String(value ?? "")
@@ -148,7 +147,7 @@ export default function GestionJeuxClient({ games }: { games: Game[] }) {
                   <input type="number" min="0" step="0.01" value={game.prix_caution ?? ""} onChange={(event) => updatePrice(key, "prix_caution", event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal" />
                 </label>
                 <label className="block text-sm font-bold">Exemplaires
-                  <input type="number" min="0" max="10000" step="1" value={stock[key] ?? ""} placeholder={stockLoading ? "…" : "1"} onChange={(event) => updateStock(key, event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal" />
+                  <input type="number" min="0" max="10000" step="1" value={stock[key] ?? 1} placeholder={stockLoading ? "…" : "1"} onChange={(event) => updateStock(key, event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal" />
                 </label>
                 <button type="button" onClick={() => saveStock(game)} disabled={saving !== null || stockLoading} className="rounded-xl bg-[#E8B223] px-4 py-3 font-black text-black disabled:opacity-50">
                   {saving === key ? "Enregistrement…" : "Enregistrer stock"}
