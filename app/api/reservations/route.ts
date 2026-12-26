@@ -106,6 +106,7 @@ export async function POST(request: NextRequest) {
         body: JSON.stringify({
           reservation_group_id: reservationGroupId,
           reservation_partner_id: partner?.id || null,
+          reservation_partner_name: partner?.name || null,
           reservation_partner_discount_type: partner?.discount_type || null,
           reservation_partner_discount_percent: partner?.discount_percent ?? null,
           reservation_hunt_code: huntCode || null,
