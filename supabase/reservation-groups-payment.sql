@@ -6,6 +6,7 @@ alter table public.game_reservations
   add column if not exists payment_reference text,
   add column if not exists payment_created_at timestamptz,
   add column if not exists reservation_partner_id text,
+  add column if not exists reservation_partner_name text,
   add column if not exists reservation_partner_discount_type text,
   add column if not exists reservation_partner_discount_percent numeric,
   add column if not exists reservation_hunt_code text;
