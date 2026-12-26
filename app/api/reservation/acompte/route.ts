@@ -14,7 +14,35 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+
     const body = await request.json();
+    const reservationGroupId = typeof body?.reservation_group_id === "string" ? body.reservation_group_id.trim() : "";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reservationGroupId)) {
+      return NextResponse.json({ error: "Un paiement doit être rattaché à un panier de réservations." }, { status: 400 });
+    }
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\\/rest\\/v1\\/?$/i, "").replace(/\\/+$/, "");
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    if (!supabaseUrl || !supabaseKey) return NextResponse.json({ error: "Configuration Supabase manquante." }, { status: 500 });
+    const groupResponse = await fetch(supabaseUrl + "/rest/v1/game_reservations?reservation_group_id=eq." + encodeURIComponent(reservationGroupId) + "&select=id,status,game_code,date_debut,date_retour,customer_email,payment_url,payment_checkout_id,payment_reference&order=id.asc", {
+      headers: { apikey: supabaseKey, Authorization: "Bearer " + supabaseKey }, cache: "no-store",
+    });
+    const groupRows = groupResponse.ok ? await groupResponse.json().catch(() => []) : [];
+    if (!groupResponse.ok) return NextResponse.json({ error: "Impossible de vérifier le panier dans Supabase." }, { status: 502 });
+    if (!Array.isArray(groupRows) || groupRows.length === 0) return NextResponse.json({ error: "Panier de réservation introuvable." }, { status: 404 });
+    if (groupRows.some((row: { status?: string }) => row.status !== "confirmed")) {
+      return NextResponse.json({ error: "Paiement bloqué : tous les jeux du panier doivent être acceptés par l'administration." }, { status: 409 });
+    }
+    const existingPayment = groupRows.find((row: { payment_url?: string | null }) => row.payment_url);
+    if (existingPayment?.payment_url) return NextResponse.json({ checkoutUrl: existingPayment.payment_url, checkoutId: existingPayment.payment_checkout_id, reference: existingPayment.payment_reference, alreadyCreated: true });
+    const startDate = String(groupRows[0].date_debut || "");
+    const endDate = String(groupRows[0].date_retour || "");
+    if (groupRows.some((row: { date_debut?: string; date_retour?: string; customer_email?: string }) => row.date_debut !== startDate || row.date_retour !== endDate || row.customer_email !== groupRows[0].customer_email)) {
+      return NextResponse.json({ error: "Les informations du panier sont incohérentes." }, { status: 409 });
+    }
+    body.items = groupRows.map((row: { game_code?: string }) => ({ code_barre: row.game_code || "" }));
+    body.date_debut = startDate;
+    body.date_retour = endDate;
+
     const items = Array.isArray(body?.items) ? body.items : [];
     if (items.length === 0 && body?.amount !== undefined && body?.game) {
       const legacyAmount = Number(body.amount);
