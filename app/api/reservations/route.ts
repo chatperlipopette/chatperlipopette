@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
+import { getPartnerById, getPartnerSessionId } from "@/lib/partner-access";
 import { requireReservationEmail } from "@/lib/reservation-email-verification";
 import { canRequestUnavailable } from "@/lib/catalogue-access";
 
@@ -52,6 +53,9 @@ export async function POST(request: NextRequest) {
 
     const allowWaitlist = await canRequestUnavailable(request);
     const reservationGroupId = randomUUID();
+    const partnerId = await getPartnerSessionId();
+    const partner = partnerId ? await getPartnerById(partnerId) : null;
+    const huntCode = typeof body?.hunt_code === "string" ? body.hunt_code.trim().toUpperCase() : "";
     const response = await fetch(`${url}/rest/v1/rpc/create_game_reservations`, {
       method: "POST",
       headers: {
@@ -99,7 +103,13 @@ export async function POST(request: NextRequest) {
           "Content-Type": "application/json",
           Prefer: "return=representation",
         },
-        body: JSON.stringify({ reservation_group_id: reservationGroupId }),
+        body: JSON.stringify({
+          reservation_group_id: reservationGroupId,
+          reservation_partner_id: partner?.id || null,
+          reservation_partner_discount_type: partner?.discount_type || null,
+          reservation_partner_discount_percent: partner?.discount_percent ?? null,
+          reservation_hunt_code: huntCode || null,
+        }),
         cache: "no-store",
       },
     );
