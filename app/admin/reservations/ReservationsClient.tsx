@@ -13,6 +13,8 @@ type Reservation = {
   customer_name?: string | null;
   customer_phone?: string | null;
   created_at?: string | null;
+  reservation_group_id?: string | null;
+  payment_url?: string | null;
 };
 
 function date(value?: string | null) {
@@ -47,7 +49,9 @@ export default function ReservationsClient({ initialItems }: { initialItems: Res
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Modification impossible.");
-      setItems(current => current.map(row => String(row.id) === String(item.id) ? { ...row, status } : row));
+      const paymentUrl = typeof data.payment?.checkoutUrl === "string" ? data.payment.checkoutUrl : "";
+      setItems(current => current.map(row => String(row.id) === String(item.id) || (paymentUrl && row.reservation_group_id === item.reservation_group_id) ? { ...row, status, ...(paymentUrl ? { payment_url: paymentUrl } : {}) } : row));
+      if (data.paymentError) setError(data.paymentError);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Une erreur est survenue.");
     } finally {
@@ -84,6 +88,13 @@ export default function ReservationsClient({ initialItems }: { initialItems: Res
                 <div><p className="text-gray-500">Retour</p><p className="font-semibold">{date(item.date_retour)}</p></div>
                 <div><p className="text-gray-500">Demande reçue</p><p className="font-semibold">{date(item.created_at)}</p></div>
               </div>
+              {item.payment_url && (
+                <div className="mt-4 rounded-xl border border-green-200 bg-green-50 p-4">
+                  <p className="font-bold text-green-800">Paiement SumUp prêt pour ce panier</p>
+                  <a href={item.payment_url} target="_blank" rel="noreferrer" className="mt-2 inline-block break-all text-sm font-semibold text-blue-700 underline">Ouvrir le lien de paiement</a>
+                  <button type="button" onClick={() => navigator.clipboard.writeText(item.payment_url || "")} className="ml-3 mt-2 rounded-lg border border-green-300 px-3 py-2 text-sm font-bold text-green-900">Copier le lien</button>
+                </div>
+              )}
               <div className="mt-5 flex flex-wrap gap-2">
                 {(item.status === "pending" || item.status === "waitlist") && <button disabled={busyId === item.id} onClick={() => changeStatus(item, "confirmed")} className="rounded-lg bg-green-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busyId === item.id ? "Enregistrement…" : "✓ Accepter"}</button>}
                 {item.status !== "cancelled" && <button disabled={busyId === item.id} onClick={() => changeStatus(item, "cancelled")} className="rounded-lg bg-red-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">✕ Refuser</button>}
