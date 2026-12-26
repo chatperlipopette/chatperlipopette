@@ -12,8 +12,8 @@ type ReservationInput = {
 export async function POST(request: NextRequest) {
   try {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
-      .replace(/\\/rest\\/v1\\/?$/i, "")
-      .replace(/\\/+$/, "");
+      .replace(/\/rest\/v1\/?$/i, "")
+      .replace(/\/+$/, "");
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
     if (!url || !key) {
       return NextResponse.json({ error: "Configuration Supabase manquante." }, { status: 500 });
@@ -28,10 +28,10 @@ export async function POST(request: NextRequest) {
     const customerPhone = typeof body?.customer_phone === "string" ? body.customer_phone.trim() : "";
 
     if (!items.length || items.length > 30 ||
-        !/^\\d{4}-\\d{2}-\\d{2}$/.test(dateDebut) ||
-        !/^\\d{4}-\\d{2}-\\d{2}$/.test(dateRetour) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(dateDebut) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(dateRetour) ||
         dateRetour <= dateDebut ||
-        !email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+        !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json({ error: "Informations de réservation invalides." }, { status: 400 });
     }
 
