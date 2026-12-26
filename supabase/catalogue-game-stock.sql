@@ -118,7 +118,7 @@ begin
     v_ids := v_ids || jsonb_build_array(v_id);
   end loop;
 
-  return jsonb_build_object('success', true, 'reservation_ids', v_ids);
+  return jsonb_build_object('success', true, 'reservation_ids', v_ids, 'waitlisted', v_waitlist);
 end;
 $$;
 
