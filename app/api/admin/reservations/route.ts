@@ -48,7 +48,36 @@ export async function PATCH(request: NextRequest) {
         cache: "no-store",
       });
       const rows = read.ok ? await read.json() : [];
-      return NextResponse.json({ success: true, reservation: rows[0] || { id, status: "confirmed" } });
+      const reservation = rows[0] || { id, status: "confirmed" };
+      let payment: Record<string, unknown> | null = null;
+      let paymentError = "";
+      const groupId = typeof reservation.reservation_group_id === "string" ? reservation.reservation_group_id : "";
+      if (groupId) {
+        const groupRead = await fetch(
+          `${url}/rest/v1/game_reservations?reservation_group_id=eq.${encodeURIComponent(groupId)}&select=id,status,payment_url&order=id.asc`,
+          { headers: { apikey: key, Authorization: `Bearer ${key}` }, cache: "no-store" },
+        );
+        const groupRows = groupRead.ok ? await groupRead.json().catch(() => []) : [];
+        const allConfirmed = Array.isArray(groupRows) && groupRows.length > 0 && groupRows.every((row: { status?: string }) => row.status === "confirmed");
+        const existingPayment = Array.isArray(groupRows) ? groupRows.find((row: { payment_url?: string | null }) => row.payment_url) : null;
+        if (allConfirmed && !existingPayment) {
+          const paymentResponse = await fetch(new URL("/api/reservation/acompte", request.url), {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(request.headers.get("cookie") ? { cookie: request.headers.get("cookie") as string } : {}),
+            },
+            body: JSON.stringify({ reservation_group_id: groupId }),
+            cache: "no-store",
+          });
+          const paymentResult = await paymentResponse.json().catch(() => ({}));
+          if (paymentResponse.ok) payment = paymentResult;
+          else paymentError = paymentResult.error || "La réservation est acceptée, mais la création du paiement a échoué.";
+        } else if (existingPayment?.payment_url) {
+          payment = { checkoutUrl: existingPayment.payment_url, alreadyCreated: true };
+        }
+      }
+      return NextResponse.json({ success: true, reservation, payment, paymentError });
     }
 
     const response = await fetch(
