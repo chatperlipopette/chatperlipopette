@@ -131,6 +131,7 @@ export default function PanierPage() {
           customer_email: customer.email,
           customer_name: [customer.prenom, customer.nom].filter(Boolean).join(" "),
           customer_phone: customer.telephone,
+          hunt_code: huntCode.trim().toUpperCase(),
         }),
       });
       const reservationResult = await reservationResponse.json().catch(() => ({}));
