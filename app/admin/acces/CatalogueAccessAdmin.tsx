@@ -85,6 +85,7 @@ export default function CatalogueAccessAdmin() {
 
       <section className="rounded-2xl border border-[#EADCB9] bg-white p-5 shadow-sm">
         <h2 className="text-xl font-black">Attribuer un statut à un client</h2>
+        <p className="mt-2 text-sm text-gray-600">Saisis l’adresse e-mail utilisée par le client pour se connecter à son compte.</p>
         <form onSubmit={assign} className="mt-4 grid gap-4 md:grid-cols-3">
           <label className="text-sm font-bold">Adresse e-mail du client
             <input required type="email" list="known-customers" value={email} onChange={e => setEmail(e.target.value)} placeholder="client@exemple.fr" className="mt-1 w-full rounded-xl border p-3 font-normal" />
@@ -92,7 +93,7 @@ export default function CatalogueAccessAdmin() {
           </label>
           <label className="text-sm font-bold">Statut
             <select required value={roleId} onChange={e => setRoleId(e.target.value)} className="mt-1 w-full rounded-xl border p-3 font-normal">
-              {data.roles.map(role => <option key={role.id} value={role.id}>{role.label}</option>)}
+              {data.roles.map(role => <option key={role.id} value={role.id}>{role.label}{role.can_view_unavailable ? " — accès aux jeux indisponibles" : ""}</option>)}
             </select>
           </label>
           <label className="text-sm font-bold">Expiration (facultatif)
@@ -100,7 +101,7 @@ export default function CatalogueAccessAdmin() {
           </label>
           <div className="md:col-span-3"><button disabled={busy || !roleId} className="rounded-xl bg-[#24211B] px-5 py-3 font-bold text-white disabled:opacity-50">{busy ? "Enregistrement…" : "Attribuer le statut"}</button></div>
         </form>
-        <p className="mt-3 text-xs text-gray-500">Les adresses proposées proviennent des réservations existantes. Tu peux aussi saisir une nouvelle adresse.</p>
+        <p className="mt-3 text-xs text-gray-500">Les adresses proposées proviennent des réservations existantes. Tu peux aussi saisir directement l’adresse d’un client qui n’a pas encore réservé.</p>
       </section>
 
       <section className="rounded-2xl border border-[#EADCB9] bg-white p-5 shadow-sm">
@@ -133,8 +134,8 @@ export default function CatalogueAccessAdmin() {
           </div>
         )}
       </section>
-      <section className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
-        <strong>À savoir :</strong> cette page prépare les statuts et leurs droits dans la base. L’affichage conditionnel du catalogue et le parcours de demande prioritaire doivent ensuite être raccordés à ces droits avant que ceux-ci soient actifs sur le site public.
+      <section className="rounded-xl bg-blue-50 p-4 text-sm text-blue-900">
+        <strong>Fonctionnement :</strong> après attribution du statut, le client doit se connecter au catalogue avec cette même adresse e-mail. S’il est déjà connecté, il doit actualiser la page. Les droits « voir » et « demander » sont contrôlés par le serveur.
       </section>
     </div>
   );
