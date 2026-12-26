@@ -116,3 +116,55 @@ $$;
 
 revoke all on function public.create_game_reservations(jsonb, date, date, text, text, text) from public, anon, authenticated;
 grant execute on function public.create_game_reservations(jsonb, date, date, text, text, text) to service_role;
+
+
+-- L'administrateur ne peut accepter une demande si le stock a été réduit
+-- entre-temps sous le nombre de demandes/réservations qui occupent les exemplaires.
+create or replace function public.confirm_game_reservation(p_reservation_id bigint)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_code text;
+  v_quantity integer;
+  v_occupied integer;
+begin
+  select game_code into v_code
+  from public.game_reservations
+  where id = p_reservation_id
+  for update;
+
+  if v_code is null then raise exception 'RESERVATION_NOT_FOUND'; end if;
+
+  insert into public.catalogue_game_stock (game_code, game_name, quantity)
+  select r.game_code, r.game_name, 1
+  from public.game_reservations r
+  where r.id = p_reservation_id
+  on conflict (game_code) do nothing;
+
+  select quantity into v_quantity
+  from public.catalogue_game_stock
+  where game_code = v_code
+  for update;
+
+  select count(*) into v_occupied
+  from public.game_reservations
+  where game_code = v_code
+    and status in ('pending', 'confirmed');
+
+  if v_occupied > coalesce(v_quantity, 1) then
+    raise exception 'STOCK_REDUCED_BELOW_RESERVED';
+  end if;
+
+  update public.game_reservations
+  set status = 'confirmed'
+  where id = p_reservation_id;
+
+  return true;
+end;
+$$;
+
+revoke all on function public.confirm_game_reservation(bigint) from public, anon, authenticated;
+grant execute on function public.confirm_game_reservation(bigint) to service_role;
