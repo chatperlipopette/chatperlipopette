@@ -23,6 +23,7 @@ function date(value?: string | null) {
 
 function statusLabel(status?: string | null) {
   if (status === "pending") return "En attente";
+  if (status === "waitlist") return "Liste d’attente";
   if (status === "confirmed") return "Acceptée";
   if (status === "cancelled") return "Refusée";
   if (status === "returned") return "Retournée";
@@ -55,13 +56,15 @@ export default function ReservationsClient({ initialItems }: { initialItems: Res
   }
 
   const pending = items.filter(item => item.status === "pending").length;
+  const waitlist = items.filter(item => item.status === "waitlist").length;
   const confirmed = items.filter(item => item.status === "confirmed").length;
 
   return (
     <>
-      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+      <div className="mt-6 grid gap-4 sm:grid-cols-4">
         <div className="rounded-2xl bg-white p-5 shadow"><p className="text-sm text-gray-600">Total</p><p className="mt-1 text-3xl font-bold">{items.length}</p></div>
         <div className="rounded-2xl bg-white p-5 shadow"><p className="text-sm text-gray-600">En attente</p><p className="mt-1 text-3xl font-bold">{pending}</p></div>
+        <div className="rounded-2xl bg-white p-5 shadow"><p className="text-sm text-gray-600">Liste d’attente</p><p className="mt-1 text-3xl font-bold">{waitlist}</p></div>
         <div className="rounded-2xl bg-white p-5 shadow"><p className="text-sm text-gray-600">Acceptées</p><p className="mt-1 text-3xl font-bold">{confirmed}</p></div>
       </div>
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-100 p-4 font-semibold text-red-800">{error}</p>}
