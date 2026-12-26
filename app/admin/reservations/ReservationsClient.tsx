@@ -85,9 +85,9 @@ export default function ReservationsClient({ initialItems }: { initialItems: Res
                 <div><p className="text-gray-500">Demande reçue</p><p className="font-semibold">{date(item.created_at)}</p></div>
               </div>
               <div className="mt-5 flex flex-wrap gap-2">
-                {item.status !== "confirmed" && <button disabled={busyId === item.id} onClick={() => changeStatus(item, "confirmed")} className="rounded-lg bg-green-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busyId === item.id ? "Enregistrement…" : "✓ Accepter"}</button>}
+                {(item.status === "pending" || item.status === "waitlist") && <button disabled={busyId === item.id} onClick={() => changeStatus(item, "confirmed")} className="rounded-lg bg-green-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busyId === item.id ? "Enregistrement…" : "✓ Accepter"}</button>}
                 {item.status !== "cancelled" && <button disabled={busyId === item.id} onClick={() => changeStatus(item, "cancelled")} className="rounded-lg bg-red-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">✕ Refuser</button>}
-                {item.status !== "pending" && <button disabled={busyId === item.id} onClick={() => changeStatus(item, "pending")} className="rounded-lg border px-4 py-2 text-sm font-bold disabled:opacity-50">Remettre en attente</button>}
+                {item.status !== "pending" && item.status !== "waitlist" && <button disabled={busyId === item.id} onClick={() => changeStatus(item, "pending")} className="rounded-lg border px-4 py-2 text-sm font-bold disabled:opacity-50">Remettre en attente</button>}
               </div>
             </article>
           ))}
