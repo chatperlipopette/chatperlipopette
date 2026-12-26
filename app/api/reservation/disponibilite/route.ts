@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireReservationEmail } from "@/lib/reservation-email-verification";
+import { canRequestUnavailable } from "@/lib/catalogue-access";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `Ce jeu est bloqué manuellement.${blocks[0].block_reason ? " Motif : " + blocks[0].block_reason : ""}` }, { status: 409 });
     }
 
+    const allowWaitlist = await canRequestUnavailable(request);
     const inserted = await db("rpc/create_game_reservations", {
       method: "POST",
       body: JSON.stringify({
@@ -52,9 +54,10 @@ export async function POST(request: NextRequest) {
         p_customer_email: email.toLowerCase(),
         p_customer_name: null,
         p_customer_phone: null,
+        p_allow_waitlist: allowWaitlist,
       }),
     });
-    return NextResponse.json({ ok: true, reservationIds: inserted?.reservation_ids || [] });
+    return NextResponse.json({ ok: true, reservationIds: inserted?.reservation_ids || [], waitlisted: Boolean(inserted?.waitlisted) });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Impossible de vérifier la disponibilité.";
     if (message.includes("STOCK_UNAVAILABLE")) return NextResponse.json({ error: "Ce jeu n'a plus d'exemplaire disponible sur ces dates." }, { status: 409 });
