@@ -217,7 +217,7 @@ export default function ReservationForm({
     ===================================================== */
 
     try {
-      // Enregistrer la réservation dans Supabase avant de lancer le paiement.
+      // Enregistrer la demande en attente dans Supabase.
       const reservationResponse = await fetch("/api/reservations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -257,11 +257,11 @@ export default function ReservationForm({
       setVerifiedEmail("");
       return;
     } catch (error) {
-      console.error("Erreur paiement acompte :", error);
+      console.error("Erreur enregistrement demande :", error);
       setMessageErreur(
         error instanceof Error
           ? error.message
-          : "Impossible de préparer le paiement. Veuillez réessayer."
+          : "Impossible d'enregistrer la demande. Veuillez réessayer."
       );
     } finally {
 
