@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
     }
 
     const params = new URLSearchParams({
-      select: "can_view_unavailable,can_request_unavailable,expires_at",
+      select: "expires_at,catalogue_access_roles(can_view_unavailable,can_request_unavailable)",
       email: `eq.${email}`,
       limit: "1",
     });
@@ -58,9 +58,10 @@ export async function GET(request: NextRequest) {
     const rows = await response.json();
     const access = Array.isArray(rows) ? rows[0] : null;
     const active = access && (!access.expires_at || new Date(access.expires_at).getTime() > Date.now());
+    const role = access?.catalogue_access_roles;
     return NextResponse.json({
-      canViewUnavailable: Boolean(active && access.can_view_unavailable),
-      canRequestUnavailable: Boolean(active && access.can_request_unavailable),
+      canViewUnavailable: Boolean(active && role?.can_view_unavailable),
+      canRequestUnavailable: Boolean(active && role?.can_request_unavailable),
     });
   } catch {
     // Échec fermé : ne jamais afficher les indisponibles sans validation des droits.
