@@ -195,6 +195,21 @@ export default function CatalogueClient({ games }: Props) {
   const [maxPriceFilter, setMaxPriceFilter] = useState("tous");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [promotions, setPromotions] = useState<Promotion[]>([]);
+  // Par défaut, les jeux indisponibles restent masqués tant que le serveur n’a pas confirmé un accès privilégié.
+  const [canViewUnavailable, setCanViewUnavailable] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/catalogue/access", { cache: "no-store" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        if (!cancelled) setCanViewUnavailable(data?.canViewUnavailable === true);
+      })
+      .catch(() => {
+        if (!cancelled) setCanViewUnavailable(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -255,6 +270,9 @@ export default function CatalogueClient({ games }: Props) {
         normalizedAvailability === "disponible" ||
         normalizedAvailability === "oui";
 
+      // Un visiteur standard ne doit jamais voir un jeu indisponible, même via le filtre ou la recherche.
+      if (!canViewUnavailable && !isAvailable) return false;
+
       const matchesAvailability =
         availability === "tous" ||
         (availability === "disponibles" && isAvailable) ||
@@ -302,7 +320,7 @@ export default function CatalogueClient({ games }: Props) {
       return matchesSearch && matchesCategory && matchesAvailability && matchesSpecial &&
         matchesAge && matchesDuration && matchesPlayers && matchesPrice;
     });
-  }, [games, search, category, availability, specialFilter, ageFilter, durationFilter, playersFilter, maxPriceFilter]);
+  }, [games, search, category, availability, specialFilter, ageFilter, durationFilter, playersFilter, maxPriceFilter, canViewUnavailable]);
 
 
 
@@ -433,7 +451,7 @@ export default function CatalogueClient({ games }: Props) {
           >
             <option value="tous">Tous les jeux</option>
             <option value="disponibles">Disponibles uniquement</option>
-            <option value="indisponibles">Indisponibles uniquement</option>
+            {canViewUnavailable && <option value="indisponibles">Indisponibles uniquement</option>}
           </select>
           <p className="text-sm font-semibold text-gray-600 sm:ml-auto" aria-live="polite">
             {filteredGames.length} jeu{filteredGames.length > 1 ? "x" : ""} trouvé{filteredGames.length > 1 ? "s" : ""}
