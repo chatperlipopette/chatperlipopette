@@ -75,7 +75,7 @@ export default function PanierPage() {
   const partnerRate = partner.active ? (partner.discountType === "free" ? 1 : Math.min(100, Math.max(0, Number(partner.discountPercent) || 0)) / 100) : 0;
   const estimatedPartnerDiscount = Math.round(total * partnerRate * 100) / 100;
   const afterPartner = Math.max(0, Math.round((total - estimatedPartnerDiscount) * 100) / 100);
-  // La réduction chasse est configurée par énigme et calculée côté serveur au paiement.
+  // Le code de chasse sera vérifié au moment de préparer le paiement après acceptation.
   // Ne pas afficher une estimation fixe qui pourrait être différente du pourcentage réel.
   const estimatedTotal = afterPartner;
   const deposit = Math.round(estimatedTotal * 0.3 * 100) / 100;
