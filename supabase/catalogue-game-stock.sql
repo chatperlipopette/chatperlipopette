@@ -102,7 +102,7 @@ begin
     end if;
   end loop;
 
-  -- Toutes les lignes sont créées en attente : aucun paiement n'est déclenché ici.
+  -- Les jeux disponibles sont mis en attente et les jeux épuisés sont placés en liste d'attente.
   for item in select value from jsonb_array_elements(p_items)
   loop
     v_code := trim(item->>'game_code');
