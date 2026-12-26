@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/rest\/v1\/?$/i, "").replace(/\/+$/, "");
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
     if (!supabaseUrl || !supabaseKey) return NextResponse.json({ error: "Configuration Supabase manquante." }, { status: 500 });
-    const groupResponse = await fetch(supabaseUrl + "/rest/v1/game_reservations?reservation_group_id=eq." + encodeURIComponent(reservationGroupId) + "&select=id,status,game_code,date_debut,date_retour,customer_email,payment_url,payment_checkout_id,payment_reference,reservation_partner_id,reservation_partner_discount_type,reservation_partner_discount_percent,reservation_hunt_code&order=id.asc", {
+    const groupResponse = await fetch(supabaseUrl + "/rest/v1/game_reservations?reservation_group_id=eq." + encodeURIComponent(reservationGroupId) + "&select=id,status,game_code,date_debut,date_retour,customer_email,payment_url,payment_checkout_id,payment_reference,reservation_partner_id,reservation_partner_name,reservation_partner_discount_type,reservation_partner_discount_percent,reservation_hunt_code&order=id.asc", {
       headers: { apikey: supabaseKey, Authorization: "Bearer " + supabaseKey }, cache: "no-store",
     });
     const groupRows = groupResponse.ok ? await groupResponse.json().catch(() => []) : [];
@@ -86,6 +86,7 @@ export async function POST(request: NextRequest) {
     const storedPartnerId = typeof groupRows[0].reservation_partner_id === "string" ? groupRows[0].reservation_partner_id : "";
     const partner = storedPartnerId ? {
       id: storedPartnerId,
+      name: groupRows[0].reservation_partner_name || null,
       discount_type: groupRows[0].reservation_partner_discount_type,
       discount_percent: groupRows[0].reservation_partner_discount_percent,
     } : null;
