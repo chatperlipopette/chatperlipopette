@@ -71,8 +71,10 @@ export async function PATCH(request: NextRequest) {
             cache: "no-store",
           });
           const paymentResult = await paymentResponse.json().catch(() => ({}));
-          if (paymentResponse.ok) payment = paymentResult;
-          else paymentError = paymentResult.error || "La réservation est acceptée, mais la création du paiement a échoué.";
+          if (paymentResponse.ok) {
+            payment = paymentResult;
+            if (paymentResult.emailSent === false) paymentError = "Le lien SumUp a été créé et conservé, mais l'e-mail n'a pas été envoyé. Copie le lien depuis l'administration et transmets-le au client.";
+          } else paymentError = paymentResult.error || "La réservation est acceptée, mais la création du paiement a échoué.";
         } else if (existingPayment?.payment_url) {
           payment = { checkoutUrl: existingPayment.payment_url, alreadyCreated: true };
         }
