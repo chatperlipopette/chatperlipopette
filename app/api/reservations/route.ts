@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireReservationEmail } from "@/lib/reservation-email-verification";
+import { canRequestUnavailable } from "@/lib/catalogue-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,6 +49,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Un jeu est invalide ou présent plusieurs fois dans le panier." }, { status: 400 });
     }
 
+    const allowWaitlist = await canRequestUnavailable(request);
     const response = await fetch(`${url}/rest/v1/rpc/create_game_reservations`, {
       method: "POST",
       headers: {
@@ -62,6 +64,7 @@ export async function POST(request: NextRequest) {
         p_customer_email: email,
         p_customer_name: customerName,
         p_customer_phone: customerPhone,
+        p_allow_waitlist: allowWaitlist,
       }),
       cache: "no-store",
     });
@@ -79,7 +82,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Impossible d'enregistrer la demande de réservation." }, { status: 502 });
     }
 
-    return NextResponse.json({ success: true, reservationIds: result?.reservation_ids || [] });
+    return NextResponse.json({ success: true, reservationIds: result?.reservation_ids || [], waitlisted: allowWaitlist && false });
   } catch (error) {
     console.error("Erreur API réservations:", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "Impossible de traiter la réservation." }, { status: 500 });
