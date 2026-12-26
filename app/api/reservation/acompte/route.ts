@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/rest\/v1\/?$/i, "").replace(/\/+$/, "");
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
     if (!supabaseUrl || !supabaseKey) return NextResponse.json({ error: "Configuration Supabase manquante." }, { status: 500 });
-    const groupResponse = await fetch(supabaseUrl + "/rest/v1/game_reservations?reservation_group_id=eq." + encodeURIComponent(reservationGroupId) + "&select=id,status,game_code,date_debut,date_retour,customer_email,payment_url,payment_checkout_id,payment_reference&order=id.asc", {
+    const groupResponse = await fetch(supabaseUrl + "/rest/v1/game_reservations?reservation_group_id=eq." + encodeURIComponent(reservationGroupId) + "&select=id,status,game_code,date_debut,date_retour,customer_email,payment_url,payment_checkout_id,payment_reference,reservation_partner_id,reservation_partner_discount_type,reservation_partner_discount_percent,reservation_hunt_code&order=id.asc", {
       headers: { apikey: supabaseKey, Authorization: "Bearer " + supabaseKey }, cache: "no-store",
     });
     const groupRows = groupResponse.ok ? await groupResponse.json().catch(() => []) : [];
@@ -42,6 +42,7 @@ export async function POST(request: NextRequest) {
     body.items = groupRows.map((row: { game_code?: string }) => ({ code_barre: row.game_code || "" }));
     body.date_debut = startDate;
     body.date_retour = endDate;
+    body.hunt_code = typeof groupRows[0].reservation_hunt_code === "string" ? groupRows[0].reservation_hunt_code : "";
 
     const items = Array.isArray(body?.items) ? body.items : [];
     if (items.length === 0 && body?.amount !== undefined && body?.game) {
@@ -82,9 +83,12 @@ export async function POST(request: NextRequest) {
     const basketDiscount = Math.round(afterPromotions * basketRate * 100) / 100;
     const afterBasket = Math.max(0, afterPromotions - basketDiscount);
 
-    let partner = null;
-    const partnerId = await getPartnerSessionId();
-    if (partnerId) partner = await getPartnerById(partnerId);
+    const storedPartnerId = typeof groupRows[0].reservation_partner_id === "string" ? groupRows[0].reservation_partner_id : "";
+    const partner = storedPartnerId ? {
+      id: storedPartnerId,
+      discount_type: groupRows[0].reservation_partner_discount_type,
+      discount_percent: groupRows[0].reservation_partner_discount_percent,
+    } : null;
     const partnerRate = partner?.discount_type === "free" ? 1 : partner?.discount_type === "percent" ? Math.min(100, Math.max(0, Number(partner.discount_percent) || 0)) / 100 : 0;
     const partnerDiscount = Math.round(afterBasket * partnerRate * 100) / 100;
     const afterPartner = Math.max(0, Math.round((afterBasket - partnerDiscount) * 100) / 100);
