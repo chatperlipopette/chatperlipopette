@@ -3,11 +3,16 @@ import { randomUUID } from "node:crypto";
 import { getGames, type Game } from "@/lib/games";
 import { getPartnerById, getPartnerSessionId, getConfig } from "@/lib/partner-access";
 import { bestPromotion, type SitePromotion } from "@/lib/promotions";
+import { isAdminSession } from "@/lib/admin-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
+  if (!(await isAdminSession())) {
+    return NextResponse.json({ error: "Le paiement ne peut être préparé qu'après validation administrative." }, { status: 401 });
+  }
+
   try {
     const body = await request.json();
     const items = Array.isArray(body?.items) ? body.items : [];
