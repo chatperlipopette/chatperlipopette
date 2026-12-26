@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
       email: `eq.${email}`,
       limit: "1",
     });
-    const response = await fetch(`${url}/rest/v1/customer_catalogue_access? ${params.toString()}`.replace("? ", "?"), {
+    const response = await fetch(`${url}/rest/v1/customer_catalogue_access?${params.toString()}`, {
       headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
       cache: "no-store",
     });
