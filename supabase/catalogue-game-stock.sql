@@ -17,13 +17,16 @@ alter table public.game_reservations
 
 -- Création atomique des demandes : le verrouillage des lignes de stock empêche
 -- deux clients de réserver simultanément le dernier exemplaire.
+drop function if exists public.create_game_reservations(jsonb, date, date, text, text, text);
+
 create or replace function public.create_game_reservations(
   p_items jsonb,
   p_date_debut date,
   p_date_retour date,
   p_customer_email text,
   p_customer_name text default null,
-  p_customer_phone text default null
+  p_customer_phone text default null,
+  p_allow_waitlist boolean default false
 )
 returns jsonb
 language plpgsql
@@ -38,6 +41,7 @@ declare
   v_reserved integer;
   v_ids jsonb := '[]'::jsonb;
   v_id bigint;
+  v_waitlist boolean := false;
 begin
   if p_date_debut is null or p_date_retour is null or p_date_retour <= p_date_debut then
     raise exception 'INVALID_DATES';
@@ -89,7 +93,11 @@ begin
       and r.date_retour > p_date_debut;
 
     if coalesce(v_quantity, 1) <= v_reserved then
-      raise exception 'STOCK_UNAVAILABLE:%', v_name;
+      if p_allow_waitlist then
+        v_waitlist := true;
+      else
+        raise exception 'STOCK_UNAVAILABLE:%', v_name;
+      end if;
     end if;
   end loop;
 
@@ -101,7 +109,7 @@ begin
       customer_email, customer_name, customer_phone
     ) values (
       trim(item->>'game_code'), trim(item->>'game_name'),
-      p_date_debut, p_date_retour, 'pending',
+      p_date_debut, p_date_retour, case when v_waitlist then 'waitlist' else 'pending' end,
       lower(trim(p_customer_email)), nullif(trim(coalesce(p_customer_name, '')), ''),
       nullif(trim(coalesce(p_customer_phone, '')), '')
     )
@@ -114,8 +122,8 @@ begin
 end;
 $$;
 
-revoke all on function public.create_game_reservations(jsonb, date, date, text, text, text) from public, anon, authenticated;
-grant execute on function public.create_game_reservations(jsonb, date, date, text, text, text) to service_role;
+revoke all on function public.create_game_reservations(jsonb, date, date, text, text, text, boolean) from public, anon, authenticated;
+grant execute on function public.create_game_reservations(jsonb, date, date, text, text, text, boolean) to service_role;
 
 
 -- L'administrateur ne peut accepter une demande si le stock a été réduit
@@ -130,8 +138,9 @@ declare
   v_code text;
   v_quantity integer;
   v_occupied integer;
+  v_status text;
 begin
-  select game_code into v_code
+  select game_code, status into v_code, v_status
   from public.game_reservations
   where id = p_reservation_id
   for update;
@@ -154,7 +163,8 @@ begin
   where game_code = v_code
     and status in ('pending', 'confirmed');
 
-  if v_occupied > coalesce(v_quantity, 1) then
+  if (v_status = 'waitlist' and v_occupied >= coalesce(v_quantity, 1))
+     or (v_status <> 'waitlist' and v_occupied > coalesce(v_quantity, 1)) then
     raise exception 'STOCK_REDUCED_BELOW_RESERVED';
   end if;
 
