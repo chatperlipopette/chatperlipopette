@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Impossible d'enregistrer la demande de réservation." }, { status: 502 });
     }
 
-    return NextResponse.json({ success: true, reservationIds: result?.reservation_ids || [], waitlisted: allowWaitlist && false });
+    return NextResponse.json({ success: true, reservationIds: result?.reservation_ids || [], waitlisted: Boolean(result?.waitlisted) });
   } catch (error) {
     console.error("Erreur API réservations:", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "Impossible de traiter la réservation." }, { status: 500 });
