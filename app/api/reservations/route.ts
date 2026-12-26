@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import { requireReservationEmail } from "@/lib/reservation-email-verification";
 import { canRequestUnavailable } from "@/lib/catalogue-access";
 
@@ -50,6 +51,7 @@ export async function POST(request: NextRequest) {
     }
 
     const allowWaitlist = await canRequestUnavailable(request);
+    const reservationGroupId = randomUUID();
     const response = await fetch(`${url}/rest/v1/rpc/create_game_reservations`, {
       method: "POST",
       headers: {
@@ -82,7 +84,37 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Impossible d'enregistrer la demande de réservation." }, { status: 502 });
     }
 
-    return NextResponse.json({ success: true, reservationIds: result?.reservation_ids || [], waitlisted: Boolean(result?.waitlisted) });
+    const reservationIds = Array.isArray(result?.reservation_ids) ? result.reservation_ids : [];
+    if (!reservationIds.length) {
+      return NextResponse.json({ error: "Supabase n'a retourné aucune réservation." }, { status: 502 });
+    }
+
+    const linked = await fetch(
+      `${url}/rest/v1/game_reservations?id=in.(${reservationIds.map((id: number | string) => encodeURIComponent(String(id))).join(",")})`,
+      {
+        method: "PATCH",
+        headers: {
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+          "Content-Type": "application/json",
+          Prefer: "return=representation",
+        },
+        body: JSON.stringify({ reservation_group_id: reservationGroupId }),
+        cache: "no-store",
+      },
+    );
+    const linkedRows = linked.ok ? await linked.json().catch(() => []) : [];
+    if (!linked.ok || !Array.isArray(linkedRows) || linkedRows.length !== reservationIds.length) {
+      console.error("Association du groupe de réservations impossible:", linked.status);
+      return NextResponse.json({ error: "La demande a été créée mais son regroupement a échoué. Contacte l'administrateur avant tout paiement." }, { status: 502 });
+    }
+
+    return NextResponse.json({
+      success: true,
+      reservationIds,
+      reservationGroupId,
+      waitlisted: Boolean(result?.waitlisted),
+    });
   } catch (error) {
     console.error("Erreur API réservations:", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "Impossible de traiter la réservation." }, { status: 500 });
