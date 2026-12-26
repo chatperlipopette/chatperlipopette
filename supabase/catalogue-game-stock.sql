@@ -42,6 +42,7 @@ declare
   v_ids jsonb := '[]'::jsonb;
   v_id bigint;
   v_waitlist boolean := false;
+  v_item_waitlist boolean := false;
 begin
   if p_date_debut is null or p_date_retour is null or p_date_retour <= p_date_debut then
     raise exception 'INVALID_DATES';
@@ -104,12 +105,22 @@ begin
   -- Toutes les lignes sont créées en attente : aucun paiement n'est déclenché ici.
   for item in select value from jsonb_array_elements(p_items)
   loop
+    v_code := trim(item->>'game_code');
+    select quantity into v_quantity from public.catalogue_game_stock where game_code = v_code;
+    select count(*) into v_reserved
+    from public.game_reservations r
+    where r.game_code = v_code
+      and r.status in ('pending', 'confirmed')
+      and r.date_debut < p_date_retour
+      and r.date_retour > p_date_debut;
+    v_item_waitlist := coalesce(v_quantity, 1) <= v_reserved;
+
     insert into public.game_reservations (
       game_code, game_name, date_debut, date_retour, status,
       customer_email, customer_name, customer_phone
     ) values (
-      trim(item->>'game_code'), trim(item->>'game_name'),
-      p_date_debut, p_date_retour, case when v_waitlist then 'waitlist' else 'pending' end,
+      v_code, trim(item->>'game_name'),
+      p_date_debut, p_date_retour, case when v_item_waitlist then 'waitlist' else 'pending' end,
       lower(trim(p_customer_email)), nullif(trim(coalesce(p_customer_name, '')), ''),
       nullif(trim(coalesce(p_customer_phone, '')), '')
     )
