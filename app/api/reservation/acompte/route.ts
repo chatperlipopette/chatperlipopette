@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { getGames, type Game } from "@/lib/games";
-import { getPartnerById, getPartnerSessionId, getConfig } from "@/lib/partner-access";
+import { getConfig } from "@/lib/partner-access";
 import { bestPromotion, type SitePromotion } from "@/lib/promotions";
 import { isAdminSession } from "@/lib/admin-auth";
 
