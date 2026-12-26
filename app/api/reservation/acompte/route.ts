@@ -159,11 +159,49 @@ export async function POST(request: NextRequest) {
       if (huntCode) await releaseHuntCode(huntCode, checkoutReference);
       return NextResponse.json({ error: "SumUp n'a pas pu créer le paiement de l'acompte. Réessaie plus tard." }, { status: 502 });
     }
+    const savedPayment = await fetch(supabaseUrl + "/rest/v1/game_reservations?reservation_group_id=eq." + encodeURIComponent(reservationGroupId), {
+      method: "PATCH",
+      headers: { apikey: supabaseKey, Authorization: "Bearer " + supabaseKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        payment_url: payment.hosted_checkout_url,
+        payment_checkout_id: String(payment.id),
+        payment_reference: checkoutReference,
+        payment_created_at: new Date().toISOString(),
+      }),
+      cache: "no-store",
+    });
+    if (!savedPayment.ok) {
+      console.error("Lien SumUp créé mais non enregistré:", savedPayment.status, await savedPayment.text());
+      return NextResponse.json({ error: "SumUp a créé le paiement, mais son lien n'a pas pu être enregistré. Ne relance pas le paiement avant vérification.", checkoutUrl: payment.hosted_checkout_url, checkoutId: payment.id, reference: checkoutReference }, { status: 502 });
+    }
+
+    let emailSent = false;
+    const resendKey = process.env.RESEND_API_KEY?.trim();
+    const customerEmail = String(groupRows[0].customer_email || "");
+    if (resendKey && customerEmail) {
+      const safeNames = gameNames.replace(/[&<>"']/g, (character: string) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character] || character));
+      const emailResponse = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + resendKey, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          from: "Chat’Perlipopette <reservation@thechatperlipopette.com>",
+          to: [customerEmail],
+          subject: "Votre réservation Chat’Perlipopette est acceptée",
+          html: "<p>Bonjour,</p><p>Votre demande pour " + safeNames + " a été acceptée.</p><p>Votre acompte est de <strong>" + deposit.toFixed(2) + " €</strong>.</p><p><a href=\"" + payment.hosted_checkout_url + "\">Régler mon acompte avec SumUp</a></p><p>Merci,<br>Chat’Perlipopette</p>",
+        }),
+        cache: "no-store",
+      }).catch(() => null);
+      emailSent = Boolean(emailResponse?.ok);
+      if (!emailSent) console.error("E-mail de paiement non envoyé via Resend:", emailResponse?.status);
+    } else {
+      console.error("E-mail de paiement non envoyé : RESEND_API_KEY ou e-mail client manquant.");
+    }
+
     if (partner) await incrementPartnerUsage(partner.id);
     return NextResponse.json({
       checkoutUrl: payment.hosted_checkout_url, checkoutId: payment.id, reference: checkoutReference,
       days, subtotal, promotionDiscount, afterPromotions, basketDiscount, basketRate: basketRate * 100, partnerDiscount, huntDiscount, huntCode: huntCode || null,
-      partnerName: partner?.name || null, total, deposit, caution, gameNames,
+      partnerName: partner?.name || null, total, deposit, caution, gameNames, emailSent,
     });
   } catch (error) {
     console.error("Reservation deposit checkout error:", error);
