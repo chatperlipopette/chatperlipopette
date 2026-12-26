@@ -8,3 +8,111 @@ create table if not exists public.catalogue_game_stock (
 
 alter table public.catalogue_game_stock enable row level security;
 -- Les lectures/écritures passent exclusivement par les routes serveur avec la clé service_role.
+
+
+-- Informations de contact conservées avec la demande pour l'administration.
+alter table public.game_reservations
+  add column if not exists customer_name text,
+  add column if not exists customer_phone text;
+
+-- Création atomique des demandes : le verrouillage des lignes de stock empêche
+-- deux clients de réserver simultanément le dernier exemplaire.
+create or replace function public.create_game_reservations(
+  p_items jsonb,
+  p_date_debut date,
+  p_date_retour date,
+  p_customer_email text,
+  p_customer_name text default null,
+  p_customer_phone text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  item jsonb;
+  v_code text;
+  v_name text;
+  v_quantity integer;
+  v_reserved integer;
+  v_ids jsonb := '[]'::jsonb;
+  v_id bigint;
+begin
+  if p_date_debut is null or p_date_retour is null or p_date_retour <= p_date_debut then
+    raise exception 'INVALID_DATES';
+  end if;
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) < 1 or jsonb_array_length(p_items) > 30 then
+    raise exception 'INVALID_ITEMS';
+  end if;
+
+  -- Un jeu ne peut apparaître qu'une fois dans le panier.
+  if (
+    select count(*) <> count(distinct value->>'game_code')
+    from jsonb_array_elements(p_items)
+  ) then
+    raise exception 'DUPLICATE_GAME';
+  end if;
+
+  -- Crée une fiche de stock par défaut à 1 exemplaire pour les jeux non encore configurés.
+  insert into public.catalogue_game_stock (game_code, game_name, quantity)
+  select value->>'game_code', value->>'game_name', 1
+  from jsonb_array_elements(p_items)
+  on conflict (game_code) do nothing;
+
+  -- Verrouille les lignes dans un ordre stable pour éviter les courses concurrentes.
+  perform 1
+  from public.catalogue_game_stock s
+  join (
+    select value->>'game_code' as game_code
+    from jsonb_array_elements(p_items)
+  ) requested on requested.game_code = s.game_code
+  order by s.game_code
+  for update of s;
+
+  -- Vérifie d'abord tout le panier, sans insérer de réservation partielle.
+  for item in select value from jsonb_array_elements(p_items)
+  loop
+    v_code := trim(coalesce(item->>'game_code', ''));
+    v_name := trim(coalesce(item->>'game_name', ''));
+    if v_code = '' or v_name = '' then raise exception 'INVALID_GAME'; end if;
+
+    select quantity into v_quantity
+    from public.catalogue_game_stock
+    where game_code = v_code;
+
+    select count(*) into v_reserved
+    from public.game_reservations r
+    where r.game_code = v_code
+      and r.status in ('pending', 'confirmed')
+      and r.date_debut < p_date_retour
+      and r.date_retour > p_date_debut;
+
+    if coalesce(v_quantity, 1) <= v_reserved then
+      raise exception 'STOCK_UNAVAILABLE:%', v_name;
+    end if;
+  end loop;
+
+  -- Toutes les lignes sont créées en attente : aucun paiement n'est déclenché ici.
+  for item in select value from jsonb_array_elements(p_items)
+  loop
+    insert into public.game_reservations (
+      game_code, game_name, date_debut, date_retour, status,
+      customer_email, customer_name, customer_phone
+    ) values (
+      trim(item->>'game_code'), trim(item->>'game_name'),
+      p_date_debut, p_date_retour, 'pending',
+      lower(trim(p_customer_email)), nullif(trim(coalesce(p_customer_name, '')), ''),
+      nullif(trim(coalesce(p_customer_phone, '')), '')
+    )
+    returning id into v_id;
+
+    v_ids := v_ids || jsonb_build_array(v_id);
+  end loop;
+
+  return jsonb_build_object('success', true, 'reservation_ids', v_ids);
+end;
+$$;
+
+revoke all on function public.create_game_reservations(jsonb, date, date, text, text, text) from public, anon, authenticated;
+grant execute on function public.create_game_reservations(jsonb, date, date, text, text, text) to service_role;
