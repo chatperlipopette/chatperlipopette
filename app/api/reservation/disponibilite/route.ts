@@ -56,6 +56,8 @@ export async function POST(request: NextRequest) {
     });
     return NextResponse.json({ ok: true, reservationIds: inserted?.reservation_ids || [] });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Impossible de vérifier la disponibilité." }, { status: 502 });
+    const message = error instanceof Error ? error.message : "Impossible de vérifier la disponibilité.";
+    if (message.includes("STOCK_UNAVAILABLE")) return NextResponse.json({ error: "Ce jeu n'a plus d'exemplaire disponible sur ces dates." }, { status: 409 });
+    return NextResponse.json({ error: message }, { status: 502 });
   }
 }
