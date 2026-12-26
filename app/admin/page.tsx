@@ -15,6 +15,10 @@ export default function Admin() {
           <h2 className="text-2xl font-bold">✨ Nouveautés & coups de cœur</h2>
           <p className="mt-2">Choisir les jeux mis en avant dans le catalogue public.</p>
         </Link>
+        <Link href="/admin/acces" className="rounded-2xl border-2 border-[#E8B223] bg-white p-6 shadow-lg transition hover:-translate-y-1 hover:shadow-xl">
+          <h2 className="text-2xl font-bold">⭐ Statuts clients & accès VIP</h2>
+          <p className="mt-2">Passer un client en fidèle ou VIP et autoriser l’affichage des jeux indisponibles.</p>
+        </Link>
         <Link href="/admin/scanner" className="rounded-2xl bg-white p-6 shadow-lg transition hover:shadow-xl">
           <h2 className="text-2xl font-bold">📷 Scanner un jeu</h2>
           <p className="mt-2">Ajouter automatiquement un jeu grâce au code-barres.</p>
