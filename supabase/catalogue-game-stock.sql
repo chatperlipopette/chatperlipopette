@@ -17,7 +17,10 @@ alter table public.game_reservations
 
 -- Création atomique des demandes : le verrouillage des lignes de stock empêche
 -- deux clients de réserver simultanément le dernier exemplaire.
+-- Supprime les deux signatures historiques possibles pour éviter qu'une surcharge
+-- à six arguments reste prioritaire sur la fonction à sept arguments.
 drop function if exists public.create_game_reservations(jsonb, date, date, text, text, text);
+drop function if exists public.create_game_reservations(jsonb, date, date, text, text, text, boolean);
 
 create or replace function public.create_game_reservations(
   p_items jsonb,
@@ -150,8 +153,11 @@ declare
   v_quantity integer;
   v_occupied integer;
   v_status text;
+  v_date_debut date;
+  v_date_retour date;
 begin
-  select game_code, status into v_code, v_status
+  select game_code, status, date_debut, date_retour
+  into v_code, v_status, v_date_debut, v_date_retour
   from public.game_reservations
   where id = p_reservation_id
   for update;
@@ -172,7 +178,9 @@ begin
   select count(*) into v_occupied
   from public.game_reservations
   where game_code = v_code
-    and status in ('pending', 'confirmed');
+    and status in ('pending', 'confirmed')
+    and date_debut < v_date_retour
+    and date_retour > v_date_debut;
 
   if (v_status = 'waitlist' and v_occupied >= coalesce(v_quantity, 1))
      or (v_status <> 'waitlist' and v_occupied > coalesce(v_quantity, 1)) then
