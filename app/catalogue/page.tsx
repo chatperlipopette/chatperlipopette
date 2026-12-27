@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getGames } from "../../lib/games";
 import { getCatalogueFlags, normalizeCatalogueKey } from "../../lib/catalogue-flags";
 import CatalogueClient from "./CatalogueClient";
@@ -23,6 +24,9 @@ export default async function Catalogue() {
     return (
       <main className="min-h-screen bg-[#FFF8E8] p-6 md:p-10">
         <div className="mx-auto max-w-7xl">
+          <Link href="/" className="mb-5 inline-flex items-center gap-2 rounded-xl border border-[#E8B223] bg-white px-4 py-2 font-bold text-[#5D4600] shadow-sm transition hover:bg-[#FFF1C7]" aria-label="Retour à la page d'accueil">
+            <span aria-hidden="true">←</span> Accueil
+          </Link>
           <h1 className="mb-8 text-4xl font-black text-gray-900">
             🎲 Catalogue ({games.length} jeux)
           </h1>
