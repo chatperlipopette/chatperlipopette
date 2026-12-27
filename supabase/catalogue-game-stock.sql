@@ -2,7 +2,7 @@
 create table if not exists public.catalogue_game_stock (
   game_code text primary key,
   game_name text not null,
-  quantity integer not null default 1 check (quantity >= 0),
+  quantity integer not null check (quantity >= 0),
   updated_at timestamptz not null default now()
 );
 
@@ -71,11 +71,17 @@ begin
     raise exception 'DUPLICATE_GAME';
   end if;
 
-  -- Crée une fiche de stock par défaut à 1 exemplaire pour les jeux non encore configurés.
-  insert into public.catalogue_game_stock (game_code, game_name, quantity)
-  select value->>'game_code', value->>'game_name', 1
-  from jsonb_array_elements(p_items)
-  on conflict (game_code) do nothing;
+  -- Aucun stock n'est inventé : chaque jeu doit être configuré explicitement dans l'administration.
+  if exists (
+    select 1
+    from jsonb_array_elements(p_items) requested
+    where not exists (
+      select 1 from public.catalogue_game_stock s
+      where s.game_code = trim(coalesce(requested.value->>'game_code', ''))
+    )
+  ) then
+    raise exception 'STOCK_NOT_CONFIGURED';
+  end if;
 
   -- Verrouille les lignes dans un ordre stable pour éviter les courses concurrentes.
   perform 1
@@ -105,7 +111,8 @@ begin
       and r.date_debut < p_date_retour
       and r.date_retour > p_date_debut;
 
-    if coalesce(v_quantity, 1) <= v_reserved then
+    if v_quantity is null then raise exception 'STOCK_NOT_CONFIGURED:%', v_name; end if;
+    if v_quantity <= v_reserved then
       if p_allow_waitlist then
         v_waitlist := true;
       else
@@ -125,7 +132,8 @@ begin
       and r.status in ('pending', 'confirmed')
       and r.date_debut < p_date_retour
       and r.date_retour > p_date_debut;
-    v_item_waitlist := coalesce(v_quantity, 1) <= v_reserved;
+    if v_quantity is null then raise exception 'STOCK_NOT_CONFIGURED:%', v_code; end if;
+    v_item_waitlist := v_quantity <= v_reserved;
 
     insert into public.game_reservations (
       game_code, game_name, date_debut, date_retour, status,
@@ -173,16 +181,12 @@ begin
 
   if v_code is null then raise exception 'RESERVATION_NOT_FOUND'; end if;
 
-  insert into public.catalogue_game_stock (game_code, game_name, quantity)
-  select r.game_code, r.game_name, 1
-  from public.game_reservations r
-  where r.id = p_reservation_id
-  on conflict (game_code) do nothing;
-
+  -- La confirmation est impossible tant que le stock réel n'a pas été saisi.
   select quantity into v_quantity
   from public.catalogue_game_stock
   where game_code = v_code
   for update;
+  if not found then raise exception 'STOCK_NOT_CONFIGURED'; end if;
 
   select count(*) into v_occupied
   from public.game_reservations
@@ -191,8 +195,8 @@ begin
     and date_debut < v_date_retour
     and date_retour > v_date_debut;
 
-  if (v_status = 'waitlist' and v_occupied >= coalesce(v_quantity, 1))
-     or (v_status <> 'waitlist' and v_occupied > coalesce(v_quantity, 1)) then
+  if (v_status = 'waitlist' and v_occupied >= v_quantity)
+     or (v_status <> 'waitlist' and v_occupied > v_quantity) then
     raise exception 'STOCK_REDUCED_BELOW_RESERVED';
   end if;
 
