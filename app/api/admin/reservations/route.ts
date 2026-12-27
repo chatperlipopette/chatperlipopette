@@ -34,6 +34,9 @@ export async function PATCH(request: NextRequest) {
       });
       if (!confirmResponse.ok) {
         const detail = await confirmResponse.text();
+        if (detail.includes("STOCK_NOT_CONFIGURED")) {
+          return NextResponse.json({ error: "Le nombre réel d'exemplaires de ce jeu n'est pas renseigné. Renseigne son stock dans Gestion des jeux avant de confirmer." }, { status: 409 });
+        }
         if (detail.includes("STOCK_REDUCED_BELOW_RESERVED")) {
           return NextResponse.json({ error: "Le stock actuel est inférieur au nombre de demandes déjà enregistrées. Augmente le stock ou refuse une autre demande avant d'accepter celle-ci." }, { status: 409 });
         }
