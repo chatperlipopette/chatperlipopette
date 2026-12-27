@@ -74,13 +74,17 @@ export default function GestionJeuxClient({ games }: { games: Game[] }) {
 
   async function saveStock(game: Game) {
     const key = game.code_barre || game.nom;
+    if (!Number.isSafeInteger(stock[key]) || stock[key] < 0) {
+      setMessage("Renseigne le nombre réel d’exemplaires pour « " + game.nom + " » avant l’enregistrement.");
+      return;
+    }
     setSaving(key);
     setMessage("");
     try {
       const response = await fetch("/api/admin/stock", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ game_code: key, game_name: game.nom, quantity: stock[key] ?? 1 }),
+        body: JSON.stringify({ game_code: key, game_name: game.nom, quantity: stock[key] }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Impossible d'enregistrer le stock.");
@@ -147,7 +151,7 @@ export default function GestionJeuxClient({ games }: { games: Game[] }) {
                   <input type="number" min="0" step="0.01" value={game.prix_caution ?? ""} onChange={(event) => updatePrice(key, "prix_caution", event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal" />
                 </label>
                 <label className="block text-sm font-bold">Exemplaires
-                  <input type="number" min="0" max="10000" step="1" value={stock[key] ?? 1} placeholder={stockLoading ? "…" : "1"} onChange={(event) => updateStock(key, event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal" />
+                  <input type="number" min="0" max="10000" step="1" value={stock[key] === undefined ? "" : stock[key]} placeholder={stockLoading ? "…" : "À renseigner"} onChange={(event) => updateStock(key, event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal" />
                 </label>
                 <button type="button" onClick={() => saveStock(game)} disabled={saving !== null || stockLoading} className="rounded-xl bg-[#E8B223] px-4 py-3 font-black text-black disabled:opacity-50">
                   {saving === key ? "Enregistrement…" : "Enregistrer stock"}
