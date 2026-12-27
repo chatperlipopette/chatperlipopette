@@ -15,6 +15,15 @@ alter table public.game_reservations
   add column if not exists customer_name text,
   add column if not exists customer_phone text;
 
+-- Les demandes privilégiées épuisées utilisent le statut waitlist.
+-- La contrainte initiale de catalogue_disponibilite.sql ne l'autorisait pas.
+alter table public.game_reservations
+  drop constraint if exists game_reservations_status_valid;
+
+alter table public.game_reservations
+  add constraint game_reservations_status_valid
+  check (status in ('pending', 'confirmed', 'cancelled', 'completed', 'waitlist'));
+
 -- Création atomique des demandes : le verrouillage des lignes de stock empêche
 -- deux clients de réserver simultanément le dernier exemplaire.
 -- Supprime les deux signatures historiques possibles pour éviter qu'une surcharge
