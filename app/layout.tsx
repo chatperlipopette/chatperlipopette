@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Footer from "./Footer";
 import PublicAnnouncements from "@/components/PublicAnnouncements";
+import PublicNavigation from "@/components/PublicNavigation";
 import "./globals.css";
 
 const siteUrl = "https://chatperlipopette.com";
@@ -62,6 +63,7 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col">
         <PublicAnnouncements />
+        <PublicNavigation />
         <div className="flex-1">{children}</div>
         <Footer />
       </body>
