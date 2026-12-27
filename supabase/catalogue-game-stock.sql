@@ -6,6 +6,8 @@ create table if not exists public.catalogue_game_stock (
   updated_at timestamptz not null default now()
 );
 
+alter table public.catalogue_game_stock alter column quantity drop default;
+
 alter table public.catalogue_game_stock enable row level security;
 -- Les lectures/écritures passent exclusivement par les routes serveur avec la clé service_role.
 
