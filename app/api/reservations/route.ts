@@ -78,6 +78,9 @@ export async function POST(request: NextRequest) {
     const result = await response.json().catch(() => null);
     if (!response.ok) {
       const detail = typeof result?.message === "string" ? result.message : "";
+      if (detail.includes("STOCK_NOT_CONFIGURED")) {
+        return NextResponse.json({ error: "Ce jeu n'a pas encore de quantité renseignée. La réservation n'a pas été créée. Contacte Chat’Perlipopette pour vérifier sa disponibilité." }, { status: 409 });
+      }
       if (detail.includes("STOCK_UNAVAILABLE")) {
         return NextResponse.json({ error: "Un ou plusieurs jeux n'ont plus assez d'exemplaires disponibles sur ces dates. Modifie les dates ou contacte-nous." }, { status: 409 });
       }
